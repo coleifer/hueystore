@@ -1,9 +1,18 @@
 package queue
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
+
+type sizer interface {
+	Len() int
+}
+
+type peeker interface {
+	Peek(n int) [][]byte
+}
 
 func checkPop(t *testing.T, q *Queue, expected string) {
 	t.Helper()
@@ -21,21 +30,24 @@ func checkEmpty(t *testing.T, q *Queue) {
 	}
 }
 
-func checkLen(t *testing.T, q *Queue, expected int) {
+func checkLen(t *testing.T, s sizer, expected int) {
 	t.Helper()
-	l := q.Len()
-	if l != expected {
+	if l := s.Len(); l != expected {
 		t.Fatalf("Len() returned %d, expected %d", l, expected)
 	}
 }
 
-func checkPeek(t *testing.T, q *Queue, n int, want ...string) {
+func checkValues(t *testing.T, label string, got [][]byte, expected []string) {
 	t.Helper()
-	got := q.Peek(n)
 	eq := func(g []byte, w string) bool { return string(g) == w }
-	if !slices.EqualFunc(got, want, eq) {
-		t.Fatalf("Peek(%d) = %q, want %q", n, got, want)
+	if !slices.EqualFunc(got, expected, eq) {
+		t.Fatalf("%s = %q, expected %q", label, got, expected)
 	}
+}
+
+func checkPeek(t *testing.T, p peeker, n int, expected ...string) {
+	t.Helper()
+	checkValues(t, fmt.Sprintf("Peek(%d)", n), p.Peek(n), expected)
 }
 
 func TestPriority(t *testing.T) {
@@ -94,4 +106,9 @@ func TestPeek(t *testing.T) {
 	checkPeek(t, &q, 0, "b", "a", "c")
 	checkPeek(t, &q, 2, "b", "a")
 	checkPeek(t, &q, 10, "b", "a", "c")
+
+	checkLen(t, &q, 3)
+	checkPop(t, &q, "b")
+	checkPop(t, &q, "a")
+	checkPop(t, &q, "c")
 }

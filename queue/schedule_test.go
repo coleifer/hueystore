@@ -1,0 +1,27 @@
+package queue
+
+import (
+	"fmt"
+	"testing"
+)
+
+func checkPopDue(t *testing.T, s *Schedule, now int64, expected ...string) {
+	t.Helper()
+	checkValues(t, fmt.Sprintf("PopDue(%d)", now), s.PopDue(now), expected)
+}
+
+func TestPopDue(t *testing.T) {
+	var s Schedule
+	checkPopDue(t, &s, 10)
+	s.Add([]byte("a"), 10)
+	s.Add([]byte("c"), 20)
+	s.Add([]byte("b"), 30)
+	s.Add([]byte("d"), 15)
+
+	checkPopDue(t, &s, 9)
+	checkPopDue(t, &s, 10, "a")
+	checkPopDue(t, &s, 10)
+	checkPopDue(t, &s, 21, "d", "c")
+	checkPopDue(t, &s, 29)
+	checkPopDue(t, &s, 30, "b")
+}
