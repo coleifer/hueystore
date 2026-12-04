@@ -52,8 +52,8 @@ func (pq *itemHeap) Push(x any) {
 func (pq *itemHeap) Pop() any {
 	old := *pq
 	n := len(old)
-	item := old[n-1]
+	it := old[n-1]
 	old[n-1] = nil // don't stop the GC from reclaiming the item eventually
 	*pq = old[0 : n-1]
-	return item
+	return it
 }

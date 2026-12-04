@@ -6,7 +6,23 @@ func checkPop(t *testing.T, q *Queue, expected string) {
 	t.Helper()
 	v, ok := q.Pop()
 	if !ok || string(v) != expected {
-		t.Fatalf("Pop() = %q, %v, , expected \"%s\", true", v, ok, expected)
+		t.Fatalf("Pop() = %q, %v, expected %q, true", v, ok, expected)
+	}
+}
+
+func checkEmpty(t *testing.T, q *Queue) {
+	t.Helper()
+	v, ok := q.Pop()
+	if v != nil || ok {
+		t.Fatalf("Pop() returned %q, %q, should be empty", v, ok)
+	}
+}
+
+func checkLen(t *testing.T, q *Queue, expected int) {
+	t.Helper()
+	l := q.Len()
+	if l != expected {
+		t.Fatalf("Len() returned %d, expected %d", l, expected)
 	}
 }
 
@@ -17,4 +33,40 @@ func TestPriority(t *testing.T) {
 
 	checkPop(t, &q, "high")
 	checkPop(t, &q, "low")
+}
+
+func TestFIFO(t *testing.T) {
+	var q Queue
+	q.Push([]byte("a"), 1)
+	q.Push([]byte("b"), 1)
+	q.Push([]byte("c"), 2)
+	q.Push([]byte("d"), 1)
+	checkPop(t, &q, "c")
+	checkPop(t, &q, "a")
+	checkPop(t, &q, "b")
+	checkPop(t, &q, "d")
+}
+
+func TestPopEmpty(t *testing.T) {
+	var q Queue
+	checkEmpty(t, &q)
+	q.Push([]byte("a"), 1)
+	checkPop(t, &q, "a")
+	checkEmpty(t, &q)
+}
+
+func TestLen(t *testing.T) {
+	var q Queue
+	checkLen(t, &q, 0)
+	for _, v := range "abc" {
+		q.Push([]byte(string(v)), 1)
+	}
+	checkLen(t, &q, 3)
+	checkPop(t, &q, "a")
+	checkLen(t, &q, 2)
+	checkPop(t, &q, "b")
+	checkLen(t, &q, 1)
+	checkPop(t, &q, "c")
+	checkLen(t, &q, 0)
+	checkEmpty(t, &q)
 }
