@@ -1,6 +1,10 @@
 package queue
 
-import "container/heap"
+import (
+	"container/heap"
+	"slices"
+	"sort"
+)
 
 type item struct {
 	value    []byte
@@ -9,6 +13,8 @@ type item struct {
 }
 
 type itemHeap []*item
+
+var _ heap.Interface = (*itemHeap)(nil)
 
 type Queue struct {
 	items    itemHeap
@@ -26,6 +32,20 @@ func (q *Queue) Pop() ([]byte, bool) {
 	}
 	it := heap.Pop(&q.items).(*item)
 	return it.value, true
+}
+
+func (q *Queue) Peek(n int) [][]byte {
+	cp := slices.Clone(q.items)
+	sort.Sort(cp)
+	if n <= 0 || n > len(cp) {
+		n = len(cp)
+	}
+
+	result := make([][]byte, 0, n)
+	for _, it := range cp[:n] {
+		result = append(result, it.value)
+	}
+	return result
 }
 
 func (q *Queue) Len() int {

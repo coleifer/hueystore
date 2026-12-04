@@ -1,6 +1,9 @@
 package queue
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func checkPop(t *testing.T, q *Queue, expected string) {
 	t.Helper()
@@ -14,7 +17,7 @@ func checkEmpty(t *testing.T, q *Queue) {
 	t.Helper()
 	v, ok := q.Pop()
 	if v != nil || ok {
-		t.Fatalf("Pop() returned %q, %q, should be empty", v, ok)
+		t.Fatalf("Pop() returned %q, %v, should be empty", v, ok)
 	}
 }
 
@@ -23,6 +26,15 @@ func checkLen(t *testing.T, q *Queue, expected int) {
 	l := q.Len()
 	if l != expected {
 		t.Fatalf("Len() returned %d, expected %d", l, expected)
+	}
+}
+
+func checkPeek(t *testing.T, q *Queue, n int, want ...string) {
+	t.Helper()
+	got := q.Peek(n)
+	eq := func(g []byte, w string) bool { return string(g) == w }
+	if !slices.EqualFunc(got, want, eq) {
+		t.Fatalf("Peek(%d) = %q, want %q", n, got, want)
 	}
 }
 
@@ -58,8 +70,8 @@ func TestPopEmpty(t *testing.T) {
 func TestLen(t *testing.T) {
 	var q Queue
 	checkLen(t, &q, 0)
-	for _, v := range "abc" {
-		q.Push([]byte(string(v)), 1)
+	for _, v := range []string{"a", "b", "c"} {
+		q.Push([]byte(v), 1)
 	}
 	checkLen(t, &q, 3)
 	checkPop(t, &q, "a")
@@ -69,4 +81,17 @@ func TestLen(t *testing.T) {
 	checkPop(t, &q, "c")
 	checkLen(t, &q, 0)
 	checkEmpty(t, &q)
+}
+
+func TestPeek(t *testing.T) {
+	var q Queue
+	checkPeek(t, &q, 0)
+
+	q.Push([]byte("a"), 1)
+	q.Push([]byte("b"), 2)
+	q.Push([]byte("c"), 1)
+
+	checkPeek(t, &q, 0, "b", "a", "c")
+	checkPeek(t, &q, 2, "b", "a")
+	checkPeek(t, &q, 10, "b", "a", "c")
 }
