@@ -66,3 +66,11 @@ func TestPeek(t *testing.T) {
 	checkPop(t, &q, "a")
 	checkPop(t, &q, "c")
 }
+
+func TestFlush(t *testing.T) {
+	var q Queue
+	q.Push([]byte("a"), 1)
+	q.Push([]byte("b"), 1)
+	q.Flush()
+	checkLen(t, &q, 0)
+}

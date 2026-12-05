@@ -35,6 +35,10 @@ func (kh *keyedHeap[K]) pop() ([]byte, bool) {
 	return it.value, true
 }
 
+func (kh *keyedHeap[K]) flush() {
+	kh.entries = nil
+}
+
 func (h entryHeap[K]) Len() int {
 	return len(h)
 }

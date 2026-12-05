@@ -60,3 +60,30 @@ func TestKVCounters(t *testing.T) {
 	kv.DeleteCounter("k1")
 	assertEqual(t, kv.Incr("k1", 2), 2)
 }
+
+func TestKVFlush(t *testing.T) {
+	kv := NewKV()
+	kv.Put("k1", []byte("v1"))
+	kv.Put("k2", []byte("v2"))
+	kv.Incr("i1", 1)
+	kv.Incr("i2", 2)
+
+	kv.Flush()
+	checkLookup(t, "Get", kv.Get, "k1", "", false)
+	checkLookup(t, "Get", kv.Get, "k2", "", false)
+	checkLen(t, kv, 0)
+
+	assertEqual(t, kv.Incr("i1", 2), 3) // Counters unaffected.
+	kv.FlushCounters()
+	assertEqual(t, kv.Incr("i1", 2), 2)
+}
+
+func TestKVItems(t *testing.T) {
+	kv := NewKV()
+	kv.Put("k1", []byte("v1"))
+	kv.Put("k2", []byte("v2"))
+	items := kv.Items()
+	assertEqual(t, string(items["k1"]), "v1")
+	assertEqual(t, string(items["k2"]), "v2")
+	assertEqual(t, len(items), 2)
+}

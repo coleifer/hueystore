@@ -19,3 +19,7 @@ func (q *Queue) Peek(n int) [][]byte {
 func (q *Queue) Len() int {
 	return q.h.entries.Len()
 }
+
+func (q *Queue) Flush() {
+	q.h.flush()
+}

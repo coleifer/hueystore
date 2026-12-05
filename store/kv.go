@@ -1,5 +1,7 @@
 package store
 
+import "maps"
+
 type KV struct {
 	data     map[string][]byte
 	counters map[string]int64
@@ -58,4 +60,16 @@ func (kv *KV) Incr(key string, amount int64) int64 {
 
 func (kv *KV) DeleteCounter(key string) {
 	delete(kv.counters, key)
+}
+
+func (kv *KV) Flush() {
+	kv.data = make(map[string][]byte)
+}
+
+func (kv *KV) FlushCounters() {
+	kv.counters = make(map[string]int64)
+}
+
+func (kv *KV) Items() map[string][]byte {
+	return maps.Clone(kv.data)
 }
