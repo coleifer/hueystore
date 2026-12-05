@@ -61,7 +61,7 @@ func ReadCommand(r *bufio.Reader) ([][]byte, error) {
 	for range n {
 		size, err := readHeader(r, '$', maxBulk)
 		if err != nil {
-			return nil, err
+			return nil, unexpected(err)
 		}
 		buf := make([]byte, size+2)
 		_, err = io.ReadFull(r, buf)

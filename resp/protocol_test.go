@@ -23,8 +23,9 @@ func TestReadCommand(t *testing.T) {
 		{"empty", "", nil, io.EOF},
 		{"bad prefix", "+OK\r\n", nil, ErrProtocol},
 		{"truncated", "*1", nil, io.ErrUnexpectedEOF},
+		{"ends after header", "*1\r\n", nil, io.ErrUnexpectedEOF},
 		{"truncated payload", "*1\r\n$4\r\nab", nil, io.ErrUnexpectedEOF},
-		{"non-numeric length", "*1\r\n$x\r\n", nil, ErrProtocol}, // non-numeric length.
+		{"non-numeric length", "*1\r\n$x\r\n", nil, ErrProtocol},
 		{"over-length", "*1\r\n$99999999999\r\n", nil, ErrProtocol},
 		{"missing end", "*1\r\n$4\r\nPINGxx", nil, ErrProtocol},
 	}
