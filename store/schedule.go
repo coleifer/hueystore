@@ -1,4 +1,4 @@
-package queue
+package store
 
 type Schedule struct {
 	h keyedHeap[int64]

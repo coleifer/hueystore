@@ -1,4 +1,4 @@
-package queue
+package store
 
 type Queue struct {
 	h keyedHeap[float64]

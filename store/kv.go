@@ -1,4 +1,4 @@
-package queue
+package store
 
 type KV struct {
 	data     map[string][]byte
