@@ -10,13 +10,6 @@ func checkLookup(t *testing.T, name string, fn func(string) ([]byte, bool), k, e
 	}
 }
 
-func assertEqual[T comparable](t *testing.T, got, expected T) {
-	t.Helper()
-	if got != expected {
-		t.Fatalf("got %v, expected %v", got, expected)
-	}
-}
-
 func TestKV(t *testing.T) {
 	kv := NewKV()
 
@@ -56,8 +49,13 @@ func TestKVCounters(t *testing.T) {
 	assertEqual(t, kv.Incr("k1", 1), 1)
 	assertEqual(t, kv.Incr("k1", 2), 3)
 	assertEqual(t, kv.Incr("k2", 0), 0)
+	_, ok := kv.counters["k2"]
+	assertEqual(t, ok, false) // No zero value written.
+
 	assertEqual(t, kv.Incr("k2", -3), -3)
 	assertEqual(t, kv.Incr("k2", 3), 0)
+	_, ok = kv.counters["k2"]
+	assertEqual(t, ok, true) // Stored now.
 
 	kv.DeleteCounter("k1")
 	assertEqual(t, kv.Incr("k1", 2), 2)
