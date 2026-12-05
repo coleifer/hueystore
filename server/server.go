@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Server struct {
@@ -22,20 +24,31 @@ type instance struct {
 	queue    store.Queue
 	schedule store.Schedule
 	kv       *store.KV
+	waiters  []chan struct{}
 }
 
 type handler func(s *Server, w *bufio.Writer, args [][]byte)
 
 type command struct {
-	fn    handler
-	nargs int
+	fn       handler
+	nargs    int
+	unlocked bool
 }
 
 var commands = map[string]command{
-	"PING": {cmdPing, 1},
-	"ENQ":  {cmdEnq, 4},
-	"DEQ":  {cmdDeq, 2},
-	"QLEN": {cmdQlen, 2},
+	"PING": {fn: cmdPing, nargs: 1},
+	"ENQ":  {fn: cmdEnq, nargs: 4},
+	"DEQ":  {fn: cmdDeq, nargs: 2},
+	"BDEQ": {fn: cmdBdeq, nargs: 3, unlocked: true},
+	"QLEN": {fn: cmdQlen, nargs: 2},
+}
+
+func (inst *instance) pushAndWake(value []byte, priority float64) {
+	inst.queue.Push(value, priority)
+	if len(inst.waiters) > 0 {
+		close(inst.waiters[0])
+		inst.waiters = inst.waiters[1:]
+	}
 }
 
 func New() *Server {
@@ -71,9 +84,7 @@ func (s *Server) serveConn(conn net.Conn) {
 		if err != nil {
 			return // e.g., io.EOF, io.ErrUnexpectedEOF, network error.
 		}
-		s.mu.Lock()
 		s.dispatch(w, args)
-		s.mu.Unlock()
 		if err := w.Flush(); err != nil {
 			return
 		}
@@ -94,7 +105,13 @@ func (s *Server) dispatch(w *bufio.Writer, args [][]byte) {
 		resp.WriteError(w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], cmd.nargs))
 		return
 	}
-	cmd.fn(s, w, args)
+	if cmd.unlocked {
+		cmd.fn(s, w, args)
+	} else {
+		s.mu.Lock()
+		cmd.fn(s, w, args)
+		s.mu.Unlock()
+	}
 }
 
 func (s *Server) lookup(name []byte) *instance {
@@ -118,7 +135,7 @@ func cmdEnq(s *Server, w *bufio.Writer, args [][]byte) {
 	} else if math.IsNaN(priority) {
 		resp.WriteError(w, fmt.Sprintf("priority is not a number %q", args[2]))
 	} else {
-		inst.queue.Push(args[3], priority)
+		inst.pushAndWake(args[3], priority)
 		resp.WriteSimple(w, "OK")
 	}
 }
@@ -127,6 +144,43 @@ func cmdDeq(s *Server, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	v, _ := inst.queue.Pop()
 	resp.WriteBulk(w, v)
+}
+
+func cmdBdeq(s *Server, w *bufio.Writer, args [][]byte) {
+	ms, err := strconv.ParseInt(string(args[2]), 10, 64)
+	if err != nil || ms <= 0 {
+		resp.WriteError(w, fmt.Sprintf("invalid timeout %q", args[2]))
+		return
+	}
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+
+	for {
+		s.mu.Lock()
+		inst := s.lookup(args[1])
+		if v, ok := inst.queue.Pop(); ok {
+			s.mu.Unlock()
+			resp.WriteBulk(w, v)
+			return
+		}
+		evt := make(chan struct{})
+		inst.waiters = append(inst.waiters, evt)
+		s.mu.Unlock()
+
+		select {
+		case <-evt:
+			// woke up, try again.
+		case <-timer.C:
+			s.mu.Lock()
+			if idx := slices.Index(inst.waiters, evt); idx >= 0 {
+				inst.waiters = slices.Delete(inst.waiters, idx, idx+1)
+			}
+			v, _ := inst.queue.Pop()
+			s.mu.Unlock()
+			resp.WriteBulk(w, v)
+			return
+		}
+	}
 }
 
 func cmdQlen(s *Server, w *bufio.Writer, args [][]byte) {
