@@ -2,11 +2,12 @@ package server
 
 import (
 	"bufio"
-	"cl/hueystore/resp"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"cl/hueystore/resp"
 )
 
 func TestScript(t *testing.T) {
@@ -26,6 +27,7 @@ func TestScript(t *testing.T) {
 		{[]string{"QLEN", "q1"}, ":1\r\n"},
 		{[]string{"DEQ", "q1"}, "$2\r\nv1\r\n"},
 		{[]string{"QLEN", "q1"}, ":0\r\n"},
+		{[]string{"DEQ", "q1"}, "$-1\r\n"},
 	}
 	for _, step := range steps {
 		resp.WriteArray(w, len(step.args))

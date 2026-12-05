@@ -1,9 +1,10 @@
 package main
 
 import (
-	"cl/hueystore/server"
 	"flag"
 	"log"
+
+	"cl/hueystore/server"
 )
 
 func main() {
