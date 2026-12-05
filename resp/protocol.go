@@ -75,3 +75,31 @@ func ReadCommand(r *bufio.Reader) ([][]byte, error) {
 	}
 	return args, nil
 }
+
+var replacer = strings.NewReplacer("\r", " ", "\n", " ")
+
+func WriteSimple(w *bufio.Writer, s string) {
+	fmt.Fprintf(w, "+%s\r\n", replacer.Replace(s))
+}
+
+func WriteError(w *bufio.Writer, msg string) {
+	fmt.Fprintf(w, "-ERR %s\r\n", replacer.Replace(msg))
+}
+
+func WriteInt(w *bufio.Writer, n int64) {
+	fmt.Fprintf(w, ":%d\r\n", n)
+}
+
+func WriteBulk(w *bufio.Writer, b []byte) {
+	if b == nil {
+		w.WriteString("$-1\r\n")
+	} else {
+		fmt.Fprintf(w, "$%d\r\n", len(b))
+		w.Write(b)
+		w.WriteString("\r\n")
+	}
+}
+
+func WriteArray(w *bufio.Writer, n int) {
+	fmt.Fprintf(w, "*%d\r\n", n)
+}
