@@ -10,13 +10,23 @@ import (
 )
 
 var ErrProtocol = errors.New("resp: protocol error")
-var MaxArray = 1 << 16
-var MaxString = 1 << 30
+
+const (
+	maxArgs = 1 << 16
+	maxBulk = 1 << 30
+)
+
+func unexpected(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
 
 func readLine(r *bufio.Reader) (string, error) {
 	line, err := r.ReadString('\n')
 	if err == io.EOF && line != "" {
-		return "", io.ErrUnexpectedEOF
+		return "", unexpected(err)
 	}
 	if err != nil {
 		return "", err
@@ -36,15 +46,32 @@ func readHeader(r *bufio.Reader, prefix byte, limit int) (int, error) {
 		return 0, fmt.Errorf("%w: expected %q, got %q", ErrProtocol, prefix, line)
 	}
 	i, err := strconv.Atoi(line[1:])
-	if err != nil || i < 0 {
-		return 0, fmt.Errorf("%w: invalid size", ErrProtocol)
-	}
-	if i > limit {
-		return 0, fmt.Errorf("%w: invalid size for value", ErrProtocol)
+	if err != nil || i < 0 || i > limit {
+		return 0, fmt.Errorf("%w: invalid size for value %q", ErrProtocol, line)
 	}
 	return i, nil
 }
 
 func ReadCommand(r *bufio.Reader) ([][]byte, error) {
-	return nil, nil
+	n, err := readHeader(r, '*', maxArgs)
+	if err != nil {
+		return nil, err
+	}
+	args := make([][]byte, 0, n)
+	for range n {
+		size, err := readHeader(r, '$', maxBulk)
+		if err != nil {
+			return nil, err
+		}
+		buf := make([]byte, size+2)
+		_, err = io.ReadFull(r, buf)
+		if err != nil {
+			return nil, unexpected(err)
+		}
+		if buf[size] != '\r' || buf[size+1] != '\n' {
+			return nil, fmt.Errorf("%w: line not terminated by CRLF", ErrProtocol)
+		}
+		args = append(args, buf[:size])
+	}
+	return args, nil
 }
