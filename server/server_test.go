@@ -88,6 +88,34 @@ func TestKVScript(t *testing.T) {
 	})
 }
 
+func TestCounterScript(t *testing.T) {
+	runScript(t, []step{
+		{[]string{"INCR", "q1", "c1", "1"}, ":1\r\n"},
+		{[]string{"INCR", "q1", "c1", "-2"}, ":-1\r\n"},
+		{[]string{"INCR", "q1", "c1", "0"}, ":-1\r\n"},
+		{[]string{"INCR", "q1", "c2", "0"}, ":0\r\n"},
+		{[]string{"CDEL", "q1", "c1"}, "+OK\r\n"},
+		{[]string{"INCR", "q1", "c1", "0"}, ":0\r\n"},
+		{[]string{"INCR", "q1", "c1", "100"}, ":100\r\n"},
+		{[]string{"CFLUSH", "q1"}, "+OK\r\n"},
+		{[]string{"INCR", "q1", "c1", "0"}, ":0\r\n"},
+	})
+}
+
+func TestFlushScript(t *testing.T) {
+	runScript(t, []step{
+		{[]string{"ENQ", "q1", "10", "v1"}, "+OK\r\n"},
+		{[]string{"PUT", "q1", "k1", "v1"}, "+OK\r\n"},
+		{[]string{"SADD", "q1", "10", "i1"}, "+OK\r\n"},
+		{[]string{"INCR", "q1", "c1", "1"}, ":1\r\n"},
+		{[]string{"FLUSHALL", "q1"}, "+OK\r\n"},
+		{[]string{"QLEN", "q1"}, ":0\r\n"},
+		{[]string{"SLEN", "q1"}, ":0\r\n"},
+		{[]string{"RLEN", "q1"}, ":0\r\n"},
+		{[]string{"INCR", "q1", "c1", "0"}, ":0\r\n"},
+	})
+}
+
 func TestArgCheck(t *testing.T) {
 	runScript(t, []step{
 		{[]string{"DEQ"}, "-ERR wrong number of arguments for \"DEQ\", expected 2\r\n"},

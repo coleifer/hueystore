@@ -38,28 +38,32 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"PING":   {fn: (*Server).cmdPing, min: 1},
-	"ENQ":    {fn: (*Server).cmdEnq, min: 4},
-	"DEQ":    {fn: (*Server).cmdDeq, min: 2},
-	"BDEQ":   {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true},
-	"QLEN":   {fn: (*Server).cmdQlen, min: 2},
-	"QITEMS": {fn: (*Server).cmdQitems, min: 2, max: 3},
-	"QFLUSH": {fn: (*Server).cmdQflush, min: 2},
-	"SADD":   {fn: (*Server).cmdSadd, min: 4},
-	"SREAD":  {fn: (*Server).cmdSread, min: 3},
-	"SLEN":   {fn: (*Server).cmdSlen, min: 2},
-	"SITEMS": {fn: (*Server).cmdSitems, min: 2, max: 3},
-	"SFLUSH": {fn: (*Server).cmdSflush, min: 2},
-	"PUT":    {fn: (*Server).cmdPut, min: 4},
-	"PEEK":   {fn: (*Server).cmdPeek, min: 3},
-	"POP":    {fn: (*Server).cmdPop, min: 3},
-	"DEL":    {fn: (*Server).cmdDel, min: 3},
-	"HAS":    {fn: (*Server).cmdHas, min: 3},
-	"PUTNX":  {fn: (*Server).cmdPutnx, min: 4},
-	"MPEEK":  {fn: (*Server).cmdMpeek, min: 3, max: -1},
-	"RLEN":   {fn: (*Server).cmdRlen, min: 2},
-	"RITEMS": {fn: (*Server).cmdRitems, min: 2},
-	"RFLUSH": {fn: (*Server).cmdRflush, min: 2},
+	"PING":     {fn: (*Server).cmdPing, min: 1},
+	"ENQ":      {fn: (*Server).cmdEnq, min: 4},
+	"DEQ":      {fn: (*Server).cmdDeq, min: 2},
+	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true},
+	"QLEN":     {fn: (*Server).cmdQlen, min: 2},
+	"QITEMS":   {fn: (*Server).cmdQitems, min: 2, max: 3},
+	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2},
+	"SADD":     {fn: (*Server).cmdSadd, min: 4},
+	"SREAD":    {fn: (*Server).cmdSread, min: 3},
+	"SLEN":     {fn: (*Server).cmdSlen, min: 2},
+	"SITEMS":   {fn: (*Server).cmdSitems, min: 2, max: 3},
+	"SFLUSH":   {fn: (*Server).cmdSflush, min: 2},
+	"PUT":      {fn: (*Server).cmdPut, min: 4},
+	"PEEK":     {fn: (*Server).cmdPeek, min: 3},
+	"POP":      {fn: (*Server).cmdPop, min: 3},
+	"DEL":      {fn: (*Server).cmdDel, min: 3},
+	"HAS":      {fn: (*Server).cmdHas, min: 3},
+	"PUTNX":    {fn: (*Server).cmdPutnx, min: 4},
+	"MPEEK":    {fn: (*Server).cmdMpeek, min: 3, max: -1},
+	"RLEN":     {fn: (*Server).cmdRlen, min: 2},
+	"RITEMS":   {fn: (*Server).cmdRitems, min: 2},
+	"RFLUSH":   {fn: (*Server).cmdRflush, min: 2},
+	"INCR":     {fn: (*Server).cmdIncr, min: 4},
+	"CDEL":     {fn: (*Server).cmdCdel, min: 3},
+	"CFLUSH":   {fn: (*Server).cmdCflush, min: 2},
+	"FLUSHALL": {fn: (*Server).cmdFlushall, min: 2},
 }
 
 func New() *Server {
@@ -347,5 +351,36 @@ func (s *Server) cmdRitems(ctx context.Context, w *bufio.Writer, args [][]byte) 
 func (s *Server) cmdRflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	inst.kv.Flush()
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdIncr(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	i, ok := readInt(w, args[3], math.MinInt64)
+	if !ok {
+		return
+	}
+	n := inst.kv.Incr(string(args[2]), i)
+	resp.WriteInt(w, n)
+}
+
+func (s *Server) cmdCdel(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.kv.DeleteCounter(string(args[2]))
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdCflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.kv.FlushCounters()
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdFlushall(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.queue.Flush()
+	inst.schedule.Flush()
+	inst.kv.Flush()
+	inst.kv.FlushCounters()
 	resp.WriteSimple(w, "OK")
 }
