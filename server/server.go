@@ -44,36 +44,37 @@ type command struct {
 	fn       handler
 	min, max int
 	blocking bool
+	writes   bool
 }
 
 var commands = map[string]command{
 	"PING":     {fn: (*Server).cmdPing, min: 1},
-	"ENQ":      {fn: (*Server).cmdEnq, min: 4},
-	"DEQ":      {fn: (*Server).cmdDeq, min: 2},
-	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true},
+	"ENQ":      {fn: (*Server).cmdEnq, min: 4, writes: true},
+	"DEQ":      {fn: (*Server).cmdDeq, min: 2, writes: true},
+	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true, writes: true},
 	"QLEN":     {fn: (*Server).cmdQlen, min: 2},
 	"QITEMS":   {fn: (*Server).cmdQitems, min: 2, max: 3},
-	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2},
-	"SADD":     {fn: (*Server).cmdSadd, min: 4},
-	"SREAD":    {fn: (*Server).cmdSread, min: 3},
+	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2, writes: true},
+	"SADD":     {fn: (*Server).cmdSadd, min: 4, writes: true},
+	"SREAD":    {fn: (*Server).cmdSread, min: 3, writes: true},
 	"SLEN":     {fn: (*Server).cmdSlen, min: 2},
 	"SITEMS":   {fn: (*Server).cmdSitems, min: 2, max: 3},
-	"SFLUSH":   {fn: (*Server).cmdSflush, min: 2},
-	"PUT":      {fn: (*Server).cmdPut, min: 4},
+	"SFLUSH":   {fn: (*Server).cmdSflush, min: 2, writes: true},
+	"PUT":      {fn: (*Server).cmdPut, min: 4, writes: true},
 	"PEEK":     {fn: (*Server).cmdPeek, min: 3},
-	"POP":      {fn: (*Server).cmdPop, min: 3},
+	"POP":      {fn: (*Server).cmdPop, min: 3, writes: true},
 	"WAIT":     {fn: (*Server).cmdWait, min: 3, max: 4, blocking: true},
-	"DEL":      {fn: (*Server).cmdDel, min: 3},
+	"DEL":      {fn: (*Server).cmdDel, min: 3, writes: true},
 	"HAS":      {fn: (*Server).cmdHas, min: 3},
-	"PUTNX":    {fn: (*Server).cmdPutnx, min: 4},
+	"PUTNX":    {fn: (*Server).cmdPutnx, min: 4, writes: true},
 	"MPEEK":    {fn: (*Server).cmdMpeek, min: 3, max: -1},
 	"RLEN":     {fn: (*Server).cmdRlen, min: 2},
 	"RITEMS":   {fn: (*Server).cmdRitems, min: 2},
-	"RFLUSH":   {fn: (*Server).cmdRflush, min: 2},
-	"INCR":     {fn: (*Server).cmdIncr, min: 4},
-	"CDEL":     {fn: (*Server).cmdCdel, min: 3},
-	"CFLUSH":   {fn: (*Server).cmdCflush, min: 2},
-	"FLUSHALL": {fn: (*Server).cmdFlushall, min: 2},
+	"RFLUSH":   {fn: (*Server).cmdRflush, min: 2, writes: true},
+	"INCR":     {fn: (*Server).cmdIncr, min: 4, writes: true},
+	"CDEL":     {fn: (*Server).cmdCdel, min: 3, writes: true},
+	"CFLUSH":   {fn: (*Server).cmdCflush, min: 2, writes: true},
+	"FLUSHALL": {fn: (*Server).cmdFlushall, min: 2, writes: true},
 }
 
 // New returns a Server configured by cfg.
