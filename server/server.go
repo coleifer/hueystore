@@ -271,11 +271,7 @@ func (s *Server) cmdQitems(ctx context.Context, w *bufio.Writer, args [][]byte) 
 			return
 		}
 	}
-	items := inst.queue.Peek(int(n))
-	resp.WriteArray(w, len(items))
-	for _, item := range items {
-		resp.WriteBulk(w, item)
-	}
+	resp.WriteBulks(w, inst.queue.Peek(int(n)))
 }
 
 func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -300,11 +296,7 @@ func (s *Server) cmdSread(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	if !ok {
 		return
 	}
-	items := inst.schedule.PopDue(ts)
-	resp.WriteArray(w, len(items))
-	for _, item := range items {
-		resp.WriteBulk(w, item)
-	}
+	resp.WriteBulks(w, inst.schedule.PopDue(ts))
 }
 
 func (s *Server) cmdSlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -322,11 +314,7 @@ func (s *Server) cmdSitems(ctx context.Context, w *bufio.Writer, args [][]byte) 
 			return
 		}
 	}
-	items := inst.schedule.Peek(int(n))
-	resp.WriteArray(w, len(items))
-	for _, item := range items {
-		resp.WriteBulk(w, item)
-	}
+	resp.WriteBulks(w, inst.schedule.Peek(int(n)))
 }
 
 func (s *Server) cmdSflush(ctx context.Context, w *bufio.Writer, args [][]byte) {

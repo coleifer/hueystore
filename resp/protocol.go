@@ -103,3 +103,10 @@ func WriteBulk(w *bufio.Writer, b []byte) {
 func WriteArray(w *bufio.Writer, n int) {
 	fmt.Fprintf(w, "*%d\r\n", n)
 }
+
+func WriteBulks(w *bufio.Writer, bs [][]byte) {
+	WriteArray(w, len(bs))
+	for _, b := range bs {
+		WriteBulk(w, b)
+	}
+}
