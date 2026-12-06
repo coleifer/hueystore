@@ -16,6 +16,7 @@ func (s *Schedule) Len() int {
 	return s.h.entries.Len()
 }
 
+// PopDue removes and returns every value scheduled at or before now.
 func (s *Schedule) PopDue(now int64) [][]byte {
 	var result [][]byte
 	for len(s.h.entries) > 0 && s.h.entries[0].key <= now {

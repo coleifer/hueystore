@@ -1,3 +1,4 @@
+// Package resp handles reading and writing replies in the RESP2 protocol.
 package resp
 
 import (
@@ -9,6 +10,7 @@ import (
 	"strings"
 )
 
+// ErrProtocol is wrapped by every error caused by malformed client input.
 var ErrProtocol = errors.New("resp: protocol error")
 
 const (
@@ -52,6 +54,9 @@ func readHeader(r *bufio.Reader, prefix byte, limit int) (int, error) {
 	return i, nil
 }
 
+// ReadCommand reads one command, an array of bulk strings, from r.
+// It returns io.EOF if the client closed the connection between commands,
+// and io.ErrUnexpectedEOF if it closed partway through a command.
 func ReadCommand(r *bufio.Reader) ([][]byte, error) {
 	n, err := readHeader(r, '*', maxArgs)
 	if err != nil {
@@ -78,18 +83,22 @@ func ReadCommand(r *bufio.Reader) ([][]byte, error) {
 
 var replacer = strings.NewReplacer("\r", " ", "\n", " ")
 
+// WriteSimple writes a simple string, with no embedded newlines.
 func WriteSimple(w *bufio.Writer, s string) {
 	fmt.Fprintf(w, "+%s\r\n", replacer.Replace(s))
 }
 
+// WriteError writes an error message, with no embedded newlines.
 func WriteError(w *bufio.Writer, msg string) {
 	fmt.Fprintf(w, "-ERR %s\r\n", replacer.Replace(msg))
 }
 
+// WriteInt writes an int64 value.
 func WriteInt(w *bufio.Writer, n int64) {
 	fmt.Fprintf(w, ":%d\r\n", n)
 }
 
+// WriteBulk writes a bulk string (or the NULL string).
 func WriteBulk(w *bufio.Writer, b []byte) {
 	if b == nil {
 		w.WriteString("$-1\r\n")
@@ -100,10 +109,12 @@ func WriteBulk(w *bufio.Writer, b []byte) {
 	}
 }
 
+// WriteArray writes the array header only.
 func WriteArray(w *bufio.Writer, n int) {
 	fmt.Fprintf(w, "*%d\r\n", n)
 }
 
+// WriteBulks writes an array header followed by 0 or more bulk strings.
 func WriteBulks(w *bufio.Writer, bs [][]byte) {
 	WriteArray(w, len(bs))
 	for _, b := range bs {
@@ -111,6 +122,7 @@ func WriteBulks(w *bufio.Writer, bs [][]byte) {
 	}
 }
 
+// WriteBool writes a bool as either a 1 or 0 using the int protocol.
 func WriteBool(w *bufio.Writer, b bool) {
 	if b {
 		WriteInt(w, 1)

@@ -1,3 +1,4 @@
+// Package server implements the network server.
 package server
 
 import (
@@ -198,16 +199,14 @@ func (s *Server) cmdPing(ctx context.Context, w *bufio.Writer, args [][]byte) {
 }
 
 func (s *Server) cmdEnq(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	inst := s.lookup(args[1])
 	priority, err := strconv.ParseFloat(string(args[2]), 64)
-	if err != nil {
-		resp.WriteError(w, fmt.Sprintf("error reading priority %q", args[2]))
-	} else if math.IsNaN(priority) {
-		resp.WriteError(w, fmt.Sprintf("priority is not a number %q", args[2]))
-	} else {
-		inst.pushAndWake(args[3], priority)
-		resp.WriteSimple(w, "OK")
+	if err != nil || math.IsNaN(priority) {
+		resp.WriteError(w, fmt.Sprintf("invalid priority %q", args[2]))
+		return
 	}
+	inst := s.lookup(args[1])
+	inst.pushAndWake(args[3], priority)
+	resp.WriteSimple(w, "OK")
 }
 
 func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {

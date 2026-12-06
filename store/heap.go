@@ -1,3 +1,4 @@
+// Package store has the priority queue, schedule and KV implementations.
 package store
 
 import (
