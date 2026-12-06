@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"math"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"cl/hueystore/resp"
 	"cl/hueystore/store"
@@ -23,10 +21,11 @@ type Server struct {
 }
 
 type instance struct {
-	queue    store.Queue
-	schedule store.Schedule
-	kv       *store.KV
-	waiters  []chan struct{}
+	queue        store.Queue
+	schedule     store.Schedule
+	kv           *store.KV
+	queueWaiters waiters
+	keyWaiters   map[string]*waiters
 }
 
 type handler func(s *Server, ctx context.Context, w *bufio.Writer, args [][]byte)
@@ -53,6 +52,7 @@ var commands = map[string]command{
 	"PUT":      {fn: (*Server).cmdPut, min: 4},
 	"PEEK":     {fn: (*Server).cmdPeek, min: 3},
 	"POP":      {fn: (*Server).cmdPop, min: 3},
+	"WAIT":     {fn: (*Server).cmdWait, min: 3, max: 4, blocking: true},
 	"DEL":      {fn: (*Server).cmdDel, min: 3},
 	"HAS":      {fn: (*Server).cmdHas, min: 3},
 	"PUTNX":    {fn: (*Server).cmdPutnx, min: 4},
@@ -143,7 +143,7 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 func (s *Server) lookup(name []byte) *instance {
 	inst, ok := s.instances[string(name)]
 	if !ok {
-		inst = &instance{kv: store.NewKV()}
+		inst = &instance{kv: store.NewKV(), keyWaiters: make(map[string]*waiters)}
 		s.instances[string(name)] = inst
 	}
 	return inst
@@ -173,19 +173,11 @@ func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 }
 
 func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	var timeout <-chan time.Time
-
-	if len(args) == 3 {
-		ms, ok := readInt(w, args[2], 0)
-		if !ok {
-			return
-		}
-		if ms > 0 {
-			timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
-			defer timer.Stop()
-			timeout = timer.C
-		}
+	timeout, stop, ok := readTimeout(w, args, 2)
+	if !ok {
+		return
 	}
+	defer stop()
 
 	for {
 		s.mu.Lock()
@@ -195,8 +187,7 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 			resp.WriteBulk(w, v)
 			return
 		}
-		evt := make(chan struct{})
-		inst.waiters = append(inst.waiters, evt)
+		evt := inst.queueWaiters.add()
 		s.mu.Unlock()
 
 		select {
@@ -204,19 +195,15 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 			// woke up, try again.
 		case <-timeout:
 			s.mu.Lock()
-			if idx := slices.Index(inst.waiters, evt); idx >= 0 {
-				inst.waiters = slices.Delete(inst.waiters, idx, idx+1)
-			}
+			inst.queueWaiters.remove(evt)
 			v, _ := inst.queue.Pop()
 			s.mu.Unlock()
 			resp.WriteBulk(w, v)
 			return
 		case <-ctx.Done():
 			s.mu.Lock()
-			if idx := slices.Index(inst.waiters, evt); idx >= 0 {
-				inst.waiters = slices.Delete(inst.waiters, idx, idx+1)
-			} else {
-				inst.wakeOne()
+			if !inst.queueWaiters.remove(evt) {
+				inst.queueWaiters.wakeOne()
 			}
 			s.mu.Unlock()
 			return
@@ -293,7 +280,9 @@ func (s *Server) cmdSflush(ctx context.Context, w *bufio.Writer, args [][]byte) 
 
 func (s *Server) cmdPut(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	inst.kv.Put(string(args[2]), args[3])
+	key := string(args[2])
+	inst.kv.Put(key, args[3])
+	inst.wakeKey(key)
 	resp.WriteSimple(w, "OK")
 }
 
@@ -309,6 +298,44 @@ func (s *Server) cmdPop(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	resp.WriteBulk(w, v)
 }
 
+func (s *Server) cmdWait(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	timeout, stop, ok := readTimeout(w, args, 3)
+	if !ok {
+		return
+	}
+	defer stop()
+
+	key := string(args[2])
+	for {
+		s.mu.Lock()
+		inst := s.lookup(args[1])
+		if inst.kv.Has(key) {
+			s.mu.Unlock()
+			resp.WriteBool(w, true)
+			return
+		}
+		evt := inst.keyWaitersFor(key).add()
+		s.mu.Unlock()
+
+		select {
+		case <-evt:
+			// notified, check if value present.
+		case <-timeout:
+			s.mu.Lock()
+			inst.unwaitKey(key, evt)
+			ok := inst.kv.Has(key)
+			s.mu.Unlock()
+			resp.WriteBool(w, ok)
+			return
+		case <-ctx.Done():
+			s.mu.Lock()
+			inst.unwaitKey(key, evt)
+			s.mu.Unlock()
+			return
+		}
+	}
+}
+
 func (s *Server) cmdDel(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	resp.WriteBool(w, inst.kv.Delete(string(args[2])))
@@ -321,7 +348,12 @@ func (s *Server) cmdHas(ctx context.Context, w *bufio.Writer, args [][]byte) {
 
 func (s *Server) cmdPutnx(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	resp.WriteBool(w, inst.kv.PutIfEmpty(string(args[2]), args[3]))
+	key := string(args[2])
+	ok := inst.kv.PutIfEmpty(key, args[3])
+	if ok {
+		inst.wakeKey(key)
+	}
+	resp.WriteBool(w, ok)
 }
 
 func (s *Server) cmdMpeek(ctx context.Context, w *bufio.Writer, args [][]byte) {

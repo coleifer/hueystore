@@ -38,14 +38,7 @@ func (c *session) watch() (context.Context, func()) {
 
 func (inst *instance) pushAndWake(value []byte, priority float64) {
 	inst.queue.Push(value, priority)
-	inst.wakeOne()
-}
-
-func (inst *instance) wakeOne() {
-	if len(inst.waiters) > 0 {
-		close(inst.waiters[0])
-		inst.waiters = inst.waiters[1:]
-	}
+	inst.queueWaiters.wakeOne()
 }
 
 func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
@@ -55,4 +48,44 @@ func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
 		return 0, false
 	}
 	return i, true
+}
+
+func readTimeout(w *bufio.Writer, args [][]byte, i int) (<-chan time.Time, func(), bool) {
+	if len(args) <= i {
+		return nil, func() {}, true
+	}
+	ms, ok := readInt(w, args[i], 0)
+	if !ok {
+		return nil, nil, false
+	}
+	if ms == 0 {
+		return nil, func() {}, true
+	}
+	t := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	return t.C, func() { t.Stop() }, true
+}
+
+func (inst *instance) keyWaitersFor(key string) *waiters {
+	ws, ok := inst.keyWaiters[key]
+	if !ok {
+		ws = &waiters{}
+		inst.keyWaiters[key] = ws
+	}
+	return ws
+}
+
+func (inst *instance) wakeKey(key string) {
+	if ws, ok := inst.keyWaiters[key]; ok {
+		ws.wakeAll()
+		delete(inst.keyWaiters, key)
+	}
+}
+
+func (inst *instance) unwaitKey(key string, ch chan struct{}) {
+	if ws, ok := inst.keyWaiters[key]; ok {
+		ws.remove(ch)
+		if len(*ws) == 0 {
+			delete(inst.keyWaiters, key)
+		}
+	}
 }
