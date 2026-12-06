@@ -64,3 +64,16 @@ func (c *client) do(t *testing.T, want string, args ...string) {
 		t.Fatalf("%q: got %q, want %q", args, got, want)
 	}
 }
+
+type step struct {
+	args []string
+	want string
+}
+
+func runScript(t *testing.T, script []step) {
+	t.Helper()
+	c := connect(t, newServer())
+	for _, st := range script {
+		c.do(t, st.want, st.args...)
+	}
+}

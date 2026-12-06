@@ -31,3 +31,33 @@ func (w *waiters) wakeAll() {
 	}
 	*w = nil
 }
+
+func (inst *instance) pushAndWake(value []byte, priority float64) {
+	inst.queue.Push(value, priority)
+	inst.queueWaiters.wakeOne()
+}
+
+func (inst *instance) keyWaitersFor(key string) *waiters {
+	ws, ok := inst.keyWaiters[key]
+	if !ok {
+		ws = &waiters{}
+		inst.keyWaiters[key] = ws
+	}
+	return ws
+}
+
+func (inst *instance) wakeKey(key string) {
+	if ws, ok := inst.keyWaiters[key]; ok {
+		ws.wakeAll()
+		delete(inst.keyWaiters, key)
+	}
+}
+
+func (inst *instance) unwaitKey(key string, ch chan struct{}) {
+	if ws, ok := inst.keyWaiters[key]; ok {
+		ws.remove(ch)
+		if len(*ws) == 0 {
+			delete(inst.keyWaiters, key)
+		}
+	}
+}

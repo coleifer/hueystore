@@ -1,3 +1,4 @@
+// Command hueystore runs the hueystore server.
 package main
 
 import (

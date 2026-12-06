@@ -1,4 +1,5 @@
-// Package resp handles reading and writing replies in the RESP2 protocol.
+// Package resp reads commands and writes replies in the Redis
+// serialization protocol (RESP2).
 package resp
 
 import (
