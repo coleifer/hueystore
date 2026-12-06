@@ -1,0 +1,6 @@
+/hueystore
+/bin
+*.test
+*.out
+*.prof
+/data/
