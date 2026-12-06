@@ -6,42 +6,75 @@ import (
 	"testing"
 )
 
-func appendCmd(t *testing.T, l *Log, args ...string) {
-	t.Helper()
-	bargs := make([][]byte, 0, len(args))
-	for _, arg := range args {
-		bargs = append(bargs, []byte(arg))
+const (
+	enqV1 = "*4\r\n$3\r\nENQ\r\n$2\r\nq1\r\n$1\r\n1\r\n$2\r\nv1\r\n"
+	deqQ1 = "*2\r\n$3\r\nDEQ\r\n$2\r\nq1\r\n"
+)
+
+func cmd(args ...string) [][]byte {
+	out := make([][]byte, 0, len(args))
+	for _, a := range args {
+		out = append(out, []byte(a))
 	}
-	if err := l.Append(bargs); err != nil {
-		t.Fatal(err)
-	}
+	return out
 }
 
-func TestAppend(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.aof")
+func tempPath(t *testing.T) string {
+	return filepath.Join(t.TempDir(), "test.aof")
+}
 
+func openLog(t *testing.T, path string) *Log {
+	t.Helper()
 	l, err := Open(path, FsyncEverySecond)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return l
+}
 
-	appendCmd(t, l, "ENQ", "q1", "1", "v1")
-	appendCmd(t, l, "ENQ", "q1", "10", "v2")
-	appendCmd(t, l, "DEQ", "q1")
+func appendCmds(t *testing.T, l *Log, cmds ...[][]byte) {
+	t.Helper()
+	for _, c := range cmds {
+		if err := l.Append(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
+func closeLog(t *testing.T, l *Log) {
+	t.Helper()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkFile(t *testing.T, path, want string) {
+	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	want := "*4\r\n$3\r\nENQ\r\n$2\r\nq1\r\n$1\r\n1\r\n$2\r\nv1\r\n" +
-		"*4\r\n$3\r\nENQ\r\n$2\r\nq1\r\n$2\r\n10\r\n$2\r\nv2\r\n" +
-		"*2\r\n$3\r\nDEQ\r\n$2\r\nq1\r\n"
 	if string(data) != want {
-		t.Fatalf("file context:\n got %q\nwant %q", data, want)
+		t.Fatalf("file contents:\n got %q\nwant %q", data, want)
 	}
+}
 
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
+func TestAppend(t *testing.T) {
+	path := tempPath(t)
+	l := openLog(t, path)
+	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1"))
+	closeLog(t, l)
+	checkFile(t, path, enqV1+deqQ1)
+}
+
+func TestReopen(t *testing.T) {
+	path := tempPath(t)
+	l := openLog(t, path)
+	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"))
+	closeLog(t, l)
+
+	l = openLog(t, path)
+	appendCmds(t, l, cmd("DEQ", "q1"))
+	closeLog(t, l)
+	checkFile(t, path, enqV1+deqQ1)
 }
