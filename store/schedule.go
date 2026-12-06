@@ -24,3 +24,7 @@ func (s *Schedule) PopDue(now int64) [][]byte {
 	}
 	return result
 }
+
+func (s *Schedule) Flush() {
+	s.h.flush()
+}

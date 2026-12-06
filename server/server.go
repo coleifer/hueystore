@@ -44,6 +44,12 @@ var commands = map[string]command{
 	"BDEQ":   {fn: cmdBdeq, min: 2, max: 3, blocking: true},
 	"QLEN":   {fn: cmdQlen, min: 2},
 	"QITEMS": {fn: cmdQitems, min: 2, max: 3},
+	"QFLUSH": {fn: cmdQflush, min: 2},
+	"SADD":   {fn: cmdSadd, min: 4},
+	"SREAD":  {fn: cmdSread, min: 3},
+	"SLEN":   {fn: cmdSlen, min: 2},
+	"SITEMS": {fn: cmdSitems, min: 2, max: 3},
+	"SFLUSH": {fn: cmdSflush, min: 2},
 }
 
 type session struct {
@@ -53,6 +59,8 @@ type session struct {
 }
 
 func (c *session) watch() (context.Context, func()) {
+	// Attempt to read 1 byte from the client connection, and if it disconnects
+	// send an event.
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -63,9 +71,9 @@ func (c *session) watch() (context.Context, func()) {
 	}()
 	return ctx, func() {
 		c.conn.SetReadDeadline(time.Now())
-		<-done
+		<-done // ensure watcher exited
 		c.conn.SetReadDeadline(time.Time{})
-		cancel()
+		cancel() // release context if hasn't cancelled
 	}
 }
 
@@ -191,7 +199,7 @@ func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
 	i, err := strconv.ParseInt(string(arg), 10, 64)
 	if err != nil || i < minval {
 		resp.WriteError(w, fmt.Sprintf("invalid %q (must be >= %d)", arg, minval))
-		return -1, false
+		return 0, false
 	}
 	return i, true
 }
@@ -268,4 +276,61 @@ func cmdQitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	for _, item := range items {
 		resp.WriteBulk(w, item)
 	}
+}
+
+func cmdQflush(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.queue.Flush()
+	resp.WriteSimple(w, "OK")
+}
+
+func cmdSadd(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	ts, ok := readInt(w, args[2], 0)
+	if !ok {
+		return
+	}
+	inst.schedule.Add(args[3], ts)
+	resp.WriteSimple(w, "OK")
+}
+
+func cmdSread(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	ts, ok := readInt(w, args[2], 0)
+	if !ok {
+		return
+	}
+	items := inst.schedule.PopDue(ts)
+	resp.WriteArray(w, len(items))
+	for _, item := range items {
+		resp.WriteBulk(w, item)
+	}
+}
+
+func cmdSlen(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteInt(w, int64(inst.schedule.Len()))
+}
+
+func cmdSitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	var n int64
+	if len(args) == 3 {
+		var ok bool
+		n, ok = readInt(w, args[2], 0)
+		if !ok {
+			return
+		}
+	}
+	items := inst.schedule.Peek(int(n))
+	resp.WriteArray(w, len(items))
+	for _, item := range items {
+		resp.WriteBulk(w, item)
+	}
+}
+
+func cmdSflush(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.schedule.Flush()
+	resp.WriteSimple(w, "OK")
 }
