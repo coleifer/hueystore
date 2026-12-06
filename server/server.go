@@ -132,11 +132,15 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 	}
 
 	if len(args) < cmd.min {
-		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], -cmd.min))
+		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], cmd.min))
 		return
 	}
-	if cmd.max > 0 && len(args) > cmd.max {
-		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected at most %d", args[0], cmd.max))
+	max := cmd.max
+	if max == 0 {
+		max = cmd.min
+	}
+	if max >= 0 && len(args) > max {
+		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected at most %d", args[0], max))
 		return
 	}
 

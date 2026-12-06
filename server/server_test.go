@@ -30,3 +30,19 @@ func TestScript(t *testing.T) {
 		c.do(t, step.want, step.args...)
 	}
 }
+
+func TestArgCheck(t *testing.T) {
+	steps := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"DEQ"}, "-ERR wrong number of arguments for \"DEQ\", expected 2\r\n"},
+		{[]string{"ENQ", "q1", "0", "v1", "x"}, "-ERR wrong number of arguments for \"ENQ\", expected at most 4\r\n"},
+		{[]string{"BDEQ", "q1", "1", "x"}, "-ERR wrong number of arguments for \"BDEQ\", expected at most 3\r\n"},
+		{[]string{"QITEMS", "q1", "1", "x"}, "-ERR wrong number of arguments for \"QITEMS\", expected at most 3\r\n"},
+	}
+	c := connect(t, New())
+	for _, step := range steps {
+		c.do(t, step.want, step.args...)
+	}
+}
