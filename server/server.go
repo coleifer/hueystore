@@ -29,7 +29,7 @@ type instance struct {
 	waiters  []chan struct{}
 }
 
-type handler func(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte)
+type handler func(s *Server, ctx context.Context, w *bufio.Writer, args [][]byte)
 
 type command struct {
 	fn       handler
@@ -38,18 +38,18 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"PING":   {fn: cmdPing, min: 1},
-	"ENQ":    {fn: cmdEnq, min: 4},
-	"DEQ":    {fn: cmdDeq, min: 2},
-	"BDEQ":   {fn: cmdBdeq, min: 2, max: 3, blocking: true},
-	"QLEN":   {fn: cmdQlen, min: 2},
-	"QITEMS": {fn: cmdQitems, min: 2, max: 3},
-	"QFLUSH": {fn: cmdQflush, min: 2},
-	"SADD":   {fn: cmdSadd, min: 4},
-	"SREAD":  {fn: cmdSread, min: 3},
-	"SLEN":   {fn: cmdSlen, min: 2},
-	"SITEMS": {fn: cmdSitems, min: 2, max: 3},
-	"SFLUSH": {fn: cmdSflush, min: 2},
+	"PING":   {fn: (*Server).cmdPing, min: 1},
+	"ENQ":    {fn: (*Server).cmdEnq, min: 4},
+	"DEQ":    {fn: (*Server).cmdDeq, min: 2},
+	"BDEQ":   {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true},
+	"QLEN":   {fn: (*Server).cmdQlen, min: 2},
+	"QITEMS": {fn: (*Server).cmdQitems, min: 2, max: 3},
+	"QFLUSH": {fn: (*Server).cmdQflush, min: 2},
+	"SADD":   {fn: (*Server).cmdSadd, min: 4},
+	"SREAD":  {fn: (*Server).cmdSread, min: 3},
+	"SLEN":   {fn: (*Server).cmdSlen, min: 2},
+	"SITEMS": {fn: (*Server).cmdSitems, min: 2, max: 3},
+	"SFLUSH": {fn: (*Server).cmdSflush, min: 2},
 }
 
 type session struct {
@@ -87,6 +87,15 @@ func (inst *instance) wakeOne() {
 		close(inst.waiters[0])
 		inst.waiters = inst.waiters[1:]
 	}
+}
+
+func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
+	i, err := strconv.ParseInt(string(arg), 10, 64)
+	if err != nil || i < minval {
+		resp.WriteError(w, fmt.Sprintf("invalid %q (must be >= %d)", arg, minval))
+		return 0, false
+	}
+	return i, true
 }
 
 func New() *Server {
@@ -154,11 +163,11 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 
 	if cmd.blocking {
 		ctx, stop := c.watch()
-		cmd.fn(ctx, s, c.w, args)
+		cmd.fn(s, ctx, c.w, args)
 		stop()
 	} else {
 		s.mu.Lock()
-		cmd.fn(context.Background(), s, c.w, args)
+		cmd.fn(s, context.Background(), c.w, args)
 		s.mu.Unlock()
 	}
 }
@@ -172,11 +181,11 @@ func (s *Server) lookup(name []byte) *instance {
 	return inst
 }
 
-func cmdPing(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdPing(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	resp.WriteSimple(w, "PONG")
 }
 
-func cmdEnq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdEnq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	priority, err := strconv.ParseFloat(string(args[2]), 64)
 	if err != nil {
@@ -189,22 +198,13 @@ func cmdEnq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdDeq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	v, _ := inst.queue.Pop()
 	resp.WriteBulk(w, v)
 }
 
-func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
-	i, err := strconv.ParseInt(string(arg), 10, 64)
-	if err != nil || i < minval {
-		resp.WriteError(w, fmt.Sprintf("invalid %q (must be >= %d)", arg, minval))
-		return 0, false
-	}
-	return i, true
-}
-
-func cmdBdeq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	var timeout <-chan time.Time
 
 	if len(args) == 3 {
@@ -256,12 +256,12 @@ func cmdBdeq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdQlen(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdQlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	resp.WriteInt(w, int64(inst.queue.Len()))
 }
 
-func cmdQitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdQitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	var n int64
 	if len(args) == 3 {
@@ -278,13 +278,13 @@ func cmdQitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdQflush(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	inst.queue.Flush()
 	resp.WriteSimple(w, "OK")
 }
 
-func cmdSadd(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdSadd(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	ts, ok := readInt(w, args[2], 0)
 	if !ok {
@@ -294,7 +294,7 @@ func cmdSadd(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	resp.WriteSimple(w, "OK")
 }
 
-func cmdSread(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdSread(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	ts, ok := readInt(w, args[2], 0)
 	if !ok {
@@ -307,12 +307,12 @@ func cmdSread(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdSlen(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdSlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	resp.WriteInt(w, int64(inst.schedule.Len()))
 }
 
-func cmdSitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdSitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	var n int64
 	if len(args) == 3 {
@@ -329,7 +329,7 @@ func cmdSitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdSflush(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
+func (s *Server) cmdSflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	inst.schedule.Flush()
 	resp.WriteSimple(w, "OK")
