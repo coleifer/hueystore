@@ -35,20 +35,27 @@ func (c *client) send(t *testing.T, args ...string) {
 	}
 }
 
-func (c *client) expect(t *testing.T, want string) {
+func (c *client) read(t *testing.T, n int) string {
 	t.Helper()
 	c.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-	got := make([]byte, len(want))
+	got := make([]byte, n)
 	if _, err := io.ReadFull(c.r, got); err != nil {
 		t.Fatalf("reading reply: %v", err)
 	}
-	if string(got) != want {
-		t.Fatalf("got %q, want %q", got, want)
+	return string(got)
+}
+
+func (c *client) expect(t *testing.T, want string, args ...string) {
+	t.Helper()
+	if got := c.read(t, len(want)); got != want {
+		t.Fatalf("%q: got %q, want %q", args, got, want)
 	}
 }
 
 func (c *client) do(t *testing.T, want string, args ...string) {
 	t.Helper()
 	c.send(t, args...)
-	c.expect(t, want)
+	if got := c.read(t, len(want)); got != want {
+		t.Fatalf("%q: got %q, want %q", args, got, want)
+	}
 }
