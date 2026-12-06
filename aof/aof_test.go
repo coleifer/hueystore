@@ -40,4 +40,8 @@ func TestAppend(t *testing.T) {
 	if string(data) != want {
 		t.Fatalf("file context:\n got %q\nwant %q", data, want)
 	}
+
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
