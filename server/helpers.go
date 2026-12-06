@@ -50,6 +50,14 @@ func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
 	return i, true
 }
 
+func readLimit(w *bufio.Writer, args [][]byte, i int) (int, bool) {
+	if len(args) <= i {
+		return 0, true
+	}
+	limit, ok := readInt(w, args[i], 0)
+	return int(limit), ok
+}
+
 func readTimeout(w *bufio.Writer, args [][]byte, i int) (<-chan time.Time, func(), bool) {
 	if len(args) <= i {
 		return nil, func() {}, true

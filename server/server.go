@@ -218,15 +218,9 @@ func (s *Server) cmdQlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
 
 func (s *Server) cmdQitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	var n int64
-	if len(args) == 3 {
-		var ok bool
-		n, ok = readInt(w, args[2], 0)
-		if !ok {
-			return
-		}
+	if n, ok := readLimit(w, args, 2); ok {
+		resp.WriteBulks(w, inst.queue.Peek(n))
 	}
-	resp.WriteBulks(w, inst.queue.Peek(int(n)))
 }
 
 func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -261,15 +255,9 @@ func (s *Server) cmdSlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
 
 func (s *Server) cmdSitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	var n int64
-	if len(args) == 3 {
-		var ok bool
-		n, ok = readInt(w, args[2], 0)
-		if !ok {
-			return
-		}
+	if n, ok := readLimit(w, args, 2); ok {
+		resp.WriteBulks(w, inst.schedule.Peek(n))
 	}
-	resp.WriteBulks(w, inst.schedule.Peek(int(n)))
 }
 
 func (s *Server) cmdSflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
