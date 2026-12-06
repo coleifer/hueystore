@@ -50,6 +50,16 @@ var commands = map[string]command{
 	"SLEN":   {fn: (*Server).cmdSlen, min: 2},
 	"SITEMS": {fn: (*Server).cmdSitems, min: 2, max: 3},
 	"SFLUSH": {fn: (*Server).cmdSflush, min: 2},
+	"PUT":    {fn: (*Server).cmdKVput, min: 4},
+	"PEEK":   {fn: (*Server).cmdKVpeek, min: 3},
+	"POP":    {fn: (*Server).cmdKVpop, min: 3},
+	"DEL":    {fn: (*Server).cmdKVdel, min: 3},
+	"HAS":    {fn: (*Server).cmdKVhas, min: 3},
+	"PUTNX":  {fn: (*Server).cmdKVputnx, min: 4},
+	"MPEEK":  {fn: (*Server).cmdKVmpeek, min: 3, max: -1},
+	"RLEN":   {fn: (*Server).cmdKVrlen, min: 2},
+	"RITEMS": {fn: (*Server).cmdKVritems, min: 2},
+	"RFLUSH": {fn: (*Server).cmdKVflush, min: 2},
 }
 
 type session struct {
@@ -320,5 +330,68 @@ func (s *Server) cmdSitems(ctx context.Context, w *bufio.Writer, args [][]byte) 
 func (s *Server) cmdSflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	inst.schedule.Flush()
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdKVput(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.kv.Put(string(args[2]), args[3])
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdKVpeek(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	v, _ := inst.kv.Get(string(args[2]))
+	resp.WriteBulk(w, v)
+}
+
+func (s *Server) cmdKVpop(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	v, _ := inst.kv.Pop(string(args[2]))
+	resp.WriteBulk(w, v)
+}
+
+func (s *Server) cmdKVdel(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteBool(w, inst.kv.Delete(string(args[2])))
+}
+
+func (s *Server) cmdKVhas(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteBool(w, inst.kv.Has(string(args[2])))
+}
+
+func (s *Server) cmdKVputnx(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteBool(w, inst.kv.PutIfEmpty(string(args[2]), args[3]))
+}
+
+func (s *Server) cmdKVmpeek(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteArray(w, len(args)-2)
+	for _, key := range args[2:] {
+		v, _ := inst.kv.Get(string(key))
+		resp.WriteBulk(w, v)
+	}
+}
+
+func (s *Server) cmdKVrlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteInt(w, int64(inst.kv.Len()))
+}
+
+func (s *Server) cmdKVritems(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	items := inst.kv.Items()
+	resp.WriteArray(w, len(items)*2)
+	for k, v := range items {
+		resp.WriteBulk(w, []byte(k))
+		resp.WriteBulk(w, v)
+	}
+}
+
+func (s *Server) cmdKVflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.kv.Flush()
 	resp.WriteSimple(w, "OK")
 }

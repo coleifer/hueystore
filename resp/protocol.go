@@ -110,3 +110,11 @@ func WriteBulks(w *bufio.Writer, bs [][]byte) {
 		WriteBulk(w, b)
 	}
 }
+
+func WriteBool(w *bufio.Writer, b bool) {
+	if b {
+		WriteInt(w, 1)
+	} else {
+		WriteInt(w, 0)
+	}
+}
