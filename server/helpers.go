@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"cl/hueystore/resp"
+	"github.com/coleifer/hueystore/resp"
 )
 
 type session struct {

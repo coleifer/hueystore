@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"cl/hueystore/resp"
-	"cl/hueystore/store"
+	"github.com/coleifer/hueystore/resp"
+	"github.com/coleifer/hueystore/store"
 )
 
 type Server struct {

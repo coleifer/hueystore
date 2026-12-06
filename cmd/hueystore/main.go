@@ -4,7 +4,7 @@ import (
 	"flag"
 	"log"
 
-	"cl/hueystore/server"
+	"github.com/coleifer/hueystore/server"
 )
 
 func main() {

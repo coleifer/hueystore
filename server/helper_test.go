@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"cl/hueystore/resp"
+	"github.com/coleifer/hueystore/resp"
 )
 
 type client struct {
