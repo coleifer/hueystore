@@ -2,8 +2,7 @@ package server
 
 import (
 	"bufio"
-	"cl/hueystore/resp"
-	"cl/hueystore/store"
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -13,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"cl/hueystore/resp"
+	"cl/hueystore/store"
 )
 
 type Server struct {
@@ -27,25 +29,52 @@ type instance struct {
 	waiters  []chan struct{}
 }
 
-type handler func(s *Server, w *bufio.Writer, args [][]byte)
+type handler func(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte)
 
 type command struct {
 	fn       handler
 	min, max int
-	unlocked bool
+	blocking bool
 }
 
 var commands = map[string]command{
 	"PING":   {fn: cmdPing, min: 1},
 	"ENQ":    {fn: cmdEnq, min: 4},
 	"DEQ":    {fn: cmdDeq, min: 2},
-	"BDEQ":   {fn: cmdBdeq, min: 2, max: 3, unlocked: true},
+	"BDEQ":   {fn: cmdBdeq, min: 2, max: 3, blocking: true},
 	"QLEN":   {fn: cmdQlen, min: 2},
 	"QITEMS": {fn: cmdQitems, min: 2, max: 3},
 }
 
+type session struct {
+	conn net.Conn
+	r    *bufio.Reader
+	w    *bufio.Writer
+}
+
+func (c *session) watch() (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := c.r.Peek(1); err != nil {
+			cancel()
+		}
+	}()
+	return ctx, func() {
+		c.conn.SetReadDeadline(time.Now())
+		<-done
+		c.conn.SetReadDeadline(time.Time{})
+		cancel()
+	}
+}
+
 func (inst *instance) pushAndWake(value []byte, priority float64) {
 	inst.queue.Push(value, priority)
+	inst.wakeOne()
+}
+
+func (inst *instance) wakeOne() {
 	if len(inst.waiters) > 0 {
 		close(inst.waiters[0])
 		inst.waiters = inst.waiters[1:]
@@ -73,50 +102,51 @@ func (s *Server) ListenAndServe(addr string) error {
 
 func (s *Server) serveConn(conn net.Conn) {
 	defer conn.Close()
-	r := bufio.NewReader(conn)
-	w := bufio.NewWriter(conn)
+	c := &session{conn: conn, r: bufio.NewReader(conn), w: bufio.NewWriter(conn)}
 	for {
-		args, err := resp.ReadCommand(r)
+		args, err := resp.ReadCommand(c.r)
 		if errors.Is(err, resp.ErrProtocol) {
-			resp.WriteError(w, err.Error())
-			w.Flush()
+			resp.WriteError(c.w, err.Error())
+			c.w.Flush()
 			return
 		}
 		if err != nil {
 			return // e.g., io.EOF, io.ErrUnexpectedEOF, network error.
 		}
-		s.dispatch(w, args)
-		if err := w.Flush(); err != nil {
+		s.dispatch(c, args)
+		if err := c.w.Flush(); err != nil {
 			return
 		}
 	}
 }
 
-func (s *Server) dispatch(w *bufio.Writer, args [][]byte) {
+func (s *Server) dispatch(c *session, args [][]byte) {
 	if len(args) == 0 {
-		resp.WriteError(w, "empty command")
+		resp.WriteError(c.w, "empty command")
 		return
 	}
 	cmd, ok := commands[strings.ToUpper(string(args[0]))]
 	if !ok {
-		resp.WriteError(w, fmt.Sprintf("unknown command %q", args[0]))
+		resp.WriteError(c.w, fmt.Sprintf("unknown command %q", args[0]))
 		return
 	}
 
 	if len(args) < cmd.min {
-		resp.WriteError(w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], -cmd.min))
+		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], -cmd.min))
 		return
 	}
 	if cmd.max > 0 && len(args) > cmd.max {
-		resp.WriteError(w, fmt.Sprintf("wrong number of arguments for %q, expected at most %d", args[0], cmd.max))
+		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected at most %d", args[0], cmd.max))
 		return
 	}
 
-	if cmd.unlocked {
-		cmd.fn(s, w, args)
+	if cmd.blocking {
+		ctx, stop := c.watch()
+		cmd.fn(ctx, s, c.w, args)
+		stop()
 	} else {
 		s.mu.Lock()
-		cmd.fn(s, w, args)
+		cmd.fn(context.Background(), s, c.w, args)
 		s.mu.Unlock()
 	}
 }
@@ -130,11 +160,11 @@ func (s *Server) lookup(name []byte) *instance {
 	return inst
 }
 
-func cmdPing(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdPing(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	resp.WriteSimple(w, "PONG")
 }
 
-func cmdEnq(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdEnq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	priority, err := strconv.ParseFloat(string(args[2]), 64)
 	if err != nil {
@@ -147,7 +177,7 @@ func cmdEnq(s *Server, w *bufio.Writer, args [][]byte) {
 	}
 }
 
-func cmdDeq(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdDeq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	v, _ := inst.queue.Pop()
 	resp.WriteBulk(w, v)
@@ -162,7 +192,7 @@ func readInt(w *bufio.Writer, arg []byte, minval int64) (int64, bool) {
 	return i, true
 }
 
-func cmdBdeq(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdBdeq(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	var timeout <-chan time.Time
 
 	if len(args) == 3 {
@@ -201,16 +231,25 @@ func cmdBdeq(s *Server, w *bufio.Writer, args [][]byte) {
 			s.mu.Unlock()
 			resp.WriteBulk(w, v)
 			return
+		case <-ctx.Done():
+			s.mu.Lock()
+			if idx := slices.Index(inst.waiters, evt); idx >= 0 {
+				inst.waiters = slices.Delete(inst.waiters, idx, idx+1)
+			} else {
+				inst.wakeOne()
+			}
+			s.mu.Unlock()
+			return
 		}
 	}
 }
 
-func cmdQlen(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdQlen(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	resp.WriteInt(w, int64(inst.queue.Len()))
 }
 
-func cmdQitems(s *Server, w *bufio.Writer, args [][]byte) {
+func cmdQitems(ctx context.Context, s *Server, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	var n int64
 	if len(args) == 3 {
