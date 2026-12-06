@@ -16,7 +16,7 @@ func TestWaitScript(t *testing.T) {
 }
 
 func TestWakeAll(t *testing.T) {
-	s := New()
+	s := newServer()
 	a, b, c := connect(t, s), connect(t, s), connect(t, s)
 	start := time.Now()
 	a.send(t, "WAIT", "q1", "k", "2000")
@@ -31,7 +31,7 @@ func TestWakeAll(t *testing.T) {
 }
 
 func TestWaitTimeout(t *testing.T) {
-	a := connect(t, New())
+	a := connect(t, newServer())
 	start := time.Now()
 	a.do(t, ":0\r\n", "WAIT", "q1", "k", "50")
 	if d := time.Since(start); d < 50*time.Millisecond {
@@ -40,7 +40,7 @@ func TestWaitTimeout(t *testing.T) {
 }
 
 func TestWaitDeadClient(t *testing.T) {
-	s := New()
+	s := newServer()
 	a, b := connect(t, s), connect(t, s)
 	a.send(t, "WAIT", "q1", "k", "5000")
 	time.Sleep(50 * time.Millisecond)

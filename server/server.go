@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"strconv"
@@ -15,9 +16,18 @@ import (
 	"github.com/coleifer/hueystore/store"
 )
 
+// Config stores server settings.
+type Config struct {
+	Logger *slog.Logger // nil means slog.Default()
+}
+
+// Server for hueystore protocol, based on RESP2.
 type Server struct {
-	mu        sync.Mutex
+	logger *slog.Logger
+
+	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
+	ln        net.Listener
 }
 
 type instance struct {
@@ -66,18 +76,36 @@ var commands = map[string]command{
 	"FLUSHALL": {fn: (*Server).cmdFlushall, min: 2},
 }
 
-func New() *Server {
-	return &Server{instances: make(map[string]*instance)}
+// New returns a Server configured by cfg.
+func New(cfg Config) *Server {
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Server{logger: logger, instances: make(map[string]*instance)}
 }
 
+// ListenAndServe starts a new listener for clients.
 func (s *Server) ListenAndServe(addr string) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+	return s.Serve(ln)
+}
+
+// Serve accepts connections on ln until Close is called, then returns nil.
+func (s *Server) Serve(ln net.Listener) error {
+	s.mu.Lock()
+	s.ln = ln
+	s.mu.Unlock()
 	defer ln.Close()
+
 	for {
 		conn, err := ln.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -85,12 +113,28 @@ func (s *Server) ListenAndServe(addr string) error {
 	}
 }
 
+// Close stops accepting new connections.
+func (s *Server) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ln == nil {
+		return nil
+	}
+	return s.ln.Close()
+}
+
 func (s *Server) serveConn(conn net.Conn) {
 	defer conn.Close()
+
+	logger := s.logger.With("remote", conn.RemoteAddr().String())
+	logger.Debug("connected")
+	defer logger.Debug("disconnected")
+
 	c := &session{conn: conn, r: bufio.NewReader(conn), w: bufio.NewWriter(conn)}
 	for {
 		args, err := resp.ReadCommand(c.r)
 		if errors.Is(err, resp.ErrProtocol) {
+			logger.Warn("protocol error", "err", err)
 			resp.WriteError(c.w, err.Error())
 			c.w.Flush()
 			return

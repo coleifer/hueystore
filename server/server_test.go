@@ -11,7 +11,7 @@ type step struct {
 
 func runScript(t *testing.T, script []step) {
 	t.Helper()
-	c := connect(t, New())
+	c := connect(t, newServer())
 	for _, st := range script {
 		c.do(t, st.want, st.args...)
 	}

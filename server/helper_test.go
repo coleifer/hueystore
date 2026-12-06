@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -14,6 +15,10 @@ type client struct {
 	conn net.Conn
 	r    *bufio.Reader
 	w    *bufio.Writer
+}
+
+func newServer() *Server {
+	return New(Config{Logger: slog.New(slog.DiscardHandler)})
 }
 
 func connect(t *testing.T, s *Server) *client {

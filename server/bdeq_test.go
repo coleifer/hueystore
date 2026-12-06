@@ -6,7 +6,7 @@ import (
 )
 
 func TestBdeqWake(t *testing.T) {
-	s := New()
+	s := newServer()
 	a, b := connect(t, s), connect(t, s)
 
 	start := time.Now()
@@ -20,7 +20,7 @@ func TestBdeqWake(t *testing.T) {
 }
 
 func TestBdeqTimeout(t *testing.T) {
-	a := connect(t, New())
+	a := connect(t, newServer())
 	start := time.Now()
 	a.do(t, "$-1\r\n", "BDEQ", "q1", "50")
 	if d := time.Since(start); d < 50*time.Millisecond {
@@ -29,7 +29,7 @@ func TestBdeqTimeout(t *testing.T) {
 }
 
 func TestBdeqDeadClient(t *testing.T) {
-	s := New()
+	s := newServer()
 	a, b := connect(t, s), connect(t, s)
 	a.send(t, "BDEQ", "q1", "5000")
 	time.Sleep(50 * time.Millisecond)
@@ -41,7 +41,7 @@ func TestBdeqDeadClient(t *testing.T) {
 }
 
 func TestBdeqPipelined(t *testing.T) {
-	s := New()
+	s := newServer()
 	a, b := connect(t, s), connect(t, s)
 	a.send(t, "BDEQ", "q1", "2000")
 	a.send(t, "PING")
