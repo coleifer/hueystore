@@ -1,8 +1,10 @@
 package aof
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -77,4 +79,22 @@ func TestReopen(t *testing.T) {
 	appendCmds(t, l, cmd("DEQ", "q1"))
 	closeLog(t, l)
 	checkFile(t, path, enqV1+deqQ1)
+}
+
+func TestReadAll(t *testing.T) {
+	path := tempPath(t)
+	l := openLog(t, path)
+	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1"))
+	closeLog(t, l)
+
+	got, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][][]byte{cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1")}
+	sameCmd := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
+	if !slices.EqualFunc(got, want, sameCmd) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
 }
