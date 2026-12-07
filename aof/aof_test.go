@@ -2,10 +2,13 @@ package aof
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/coleifer/hueystore/resp"
 )
 
 const (
@@ -81,20 +84,68 @@ func TestReopen(t *testing.T) {
 	checkFile(t, path, enqV1+deqQ1)
 }
 
+func checkCommands(t *testing.T, got, want [][][]byte) {
+	t.Helper()
+	sameCmd := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
+	if !slices.EqualFunc(got, want, sameCmd) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestReadAll(t *testing.T) {
 	path := tempPath(t)
 	l := openLog(t, path)
 	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1"))
 	closeLog(t, l)
 
-	got, err := ReadAll(path)
+	got, dropped, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dropped != 0 {
+		t.Fatalf("expected no dropped bytes, got %d", dropped)
+	}
+
+	checkCommands(t, [][][]byte{cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1")}, got)
+}
+
+func TestReadAllMissing(t *testing.T) {
+	path := tempPath(t)
+	got, _, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) > 0 {
+		t.Fatalf("expected empty commands, found %d", len(got))
+	}
+}
+
+func TestReadAllTruncated(t *testing.T) {
+	path := tempPath(t)
+	err := os.WriteFile(path, []byte(enqV1+deqQ1[:5]), 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := [][][]byte{cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1")}
-	sameCmd := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
-	if !slices.EqualFunc(got, want, sameCmd) {
-		t.Fatalf("got %q, want %q", got, want)
+	got, dropped, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommands(t, [][][]byte{cmd("ENQ", "q1", "1", "v1")}, got)
+	if dropped != 5 {
+		t.Fatalf("expected 5 dropped bytes, found %d", dropped)
+	}
+}
+
+func TestReadAllCorrupt(t *testing.T) {
+	path := tempPath(t)
+	err := os.WriteFile(path, []byte(enqV1+deqQ1[:5]+deqQ1), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err = ReadAll(path)
+	if !errors.Is(err, resp.ErrProtocol) {
+		t.Fatalf("expected error, got %v", err)
 	}
 }

@@ -46,26 +46,46 @@ func (l *Log) Close() error {
 	return l.f.Close()
 }
 
-func ReadAll(path string) ([][][]byte, error) {
+func ReadAll(path string) (cmds [][][]byte, dropped int64, err error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, 0, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer f.Close()
+
+	st, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	size := st.Size()
 	r := bufio.NewReader(f)
-	var commands [][][]byte
+
+	var good int64
+
 	for {
 		args, err := resp.ReadCommand(r)
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
-			return nil, err
+		if err == io.ErrUnexpectedEOF {
+			// Truncate to known good.
+			if err := os.Truncate(path, good); err != nil {
+				return nil, 0, err
+			}
+			return cmds, size - good, nil
 		}
-		commands = append(commands, args)
+		if err != nil {
+			return nil, 0, err
+		}
+		cmds = append(cmds, args)
+		pos, err := f.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return nil, 0, err
+		}
+		good = pos - int64(r.Buffered()) // Subtract what is sitting in buffer.
 	}
-	return commands, nil
+	return cmds, 0, nil
 }
