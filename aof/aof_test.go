@@ -64,6 +64,14 @@ func checkFile(t *testing.T, path, want string) {
 	}
 }
 
+func checkCommands(t *testing.T, got, want [][][]byte) {
+	t.Helper()
+	sameCmd := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
+	if !slices.EqualFunc(got, want, sameCmd) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestAppend(t *testing.T) {
 	path := tempPath(t)
 	l := openLog(t, path)
@@ -84,14 +92,6 @@ func TestReopen(t *testing.T) {
 	checkFile(t, path, enqV1+deqQ1)
 }
 
-func checkCommands(t *testing.T, got, want [][][]byte) {
-	t.Helper()
-	sameCmd := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
-	if !slices.EqualFunc(got, want, sameCmd) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
 func TestReadAll(t *testing.T) {
 	path := tempPath(t)
 	l := openLog(t, path)
@@ -106,7 +106,7 @@ func TestReadAll(t *testing.T) {
 		t.Fatalf("expected no dropped bytes, got %d", dropped)
 	}
 
-	checkCommands(t, [][][]byte{cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1")}, got)
+	checkCommands(t, got, [][][]byte{cmd("ENQ", "q1", "1", "v1"), cmd("DEQ", "q1")})
 }
 
 func TestReadAllMissing(t *testing.T) {
@@ -131,9 +131,18 @@ func TestReadAllTruncated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkCommands(t, [][][]byte{cmd("ENQ", "q1", "1", "v1")}, got)
+	checkCommands(t, got, [][][]byte{cmd("ENQ", "q1", "1", "v1")})
 	if dropped != 5 {
 		t.Fatalf("expected 5 dropped bytes, found %d", dropped)
+	}
+
+	got, dropped, err = ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommands(t, got, [][][]byte{cmd("ENQ", "q1", "1", "v1")})
+	if dropped != 0 {
+		t.Fatalf("expected 0 dropped bytes, found %d", dropped)
 	}
 }
 
