@@ -92,7 +92,7 @@ func runScript(t *testing.T, script []step) {
 
 func runScriptOn(t *testing.T, s *Server, script []step) {
 	t.Helper()
-	c := connect(t, newServer(t))
+	c := connect(t, s)
 	for _, st := range script {
 		c.do(t, st.want, st.args...)
 	}

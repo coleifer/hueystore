@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -95,4 +96,21 @@ func TestRestart(t *testing.T) {
 		{[]string{"PEEK", "q1", "k"}, "$1\r\nv\r\n"},
 		{[]string{"INCR", "q1", "c", "0"}, ":3\r\n"},
 	})
+}
+
+func TestReplayReject(t *testing.T) {
+	dir := t.TempDir()
+	l, err := aof.Open(filepath.Join(dir, logFile), aof.FsyncEverySecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Append([][]byte{[]byte("QLEN"), []byte("q1")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(Config{Logger: slog.New(slog.DiscardHandler), Dir: dir}); err == nil {
+		t.Fatal("New accepted a log containing a read command")
+	}
 }

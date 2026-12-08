@@ -117,11 +117,7 @@ func (s *Server) replay(path string) error {
 		s.logger.Warn("truncated partial command at end of log", "bytes", dropped)
 	}
 
-	type op struct {
-		cmd  command
-		args [][]byte
-	}
-	plan := make([]op, 0, len(cmds))
+	discard := bufio.NewWriter(io.Discard)
 	for i, args := range cmds {
 		cmd, err := parse(args)
 		if err == nil && !cmd.writes {
@@ -130,14 +126,9 @@ func (s *Server) replay(path string) error {
 		if err != nil {
 			return fmt.Errorf("replay: command %d: %w", i+1, err)
 		}
-		plan = append(plan, op{cmd, args})
+		cmd.fn(s, context.Background(), discard, args)
 	}
-
-	discard := bufio.NewWriter(io.Discard)
-	for _, o := range plan {
-		o.cmd.fn(s, context.Background(), discard, o.args)
-	}
-	s.logger.Info("replayed log", "commands", len(plan))
+	s.logger.Info("replayed log", "commands", len(cmds))
 	return nil
 }
 
