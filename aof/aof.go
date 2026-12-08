@@ -7,6 +7,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/coleifer/hueystore/resp"
 )
@@ -20,9 +22,13 @@ const (
 )
 
 type Log struct {
-	f      *os.File
-	w      *bufio.Writer
-	policy FsyncPolicy
+	f         *os.File
+	w         *bufio.Writer
+	done      chan struct{}
+	wg        sync.WaitGroup
+	policy    FsyncPolicy
+	closeOnce sync.Once
+	closeErr  error
 }
 
 func Open(path string, policy FsyncPolicy) (*Log, error) {
@@ -30,20 +36,44 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Log{f, bufio.NewWriter(f), policy}, nil
+	l := &Log{f: f, w: bufio.NewWriter(f), policy: policy, done: make(chan struct{})}
+	l.wg.Go(func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				l.f.Sync()
+			case <-l.done:
+				return
+			}
+		}
+	})
+	return l, nil
 }
 
 func (l *Log) Append(args [][]byte) error {
 	resp.WriteBulks(l.w, args)
-	return l.w.Flush()
+	if err := l.w.Flush(); err != nil {
+		return err
+	}
+	if l.policy == FsyncAlways {
+		return l.f.Sync()
+	}
+	return nil
 }
 
 func (l *Log) Close() error {
-	if err := l.w.Flush(); err != nil {
-		l.f.Close()
-		return err
-	}
-	return l.f.Close()
+	l.closeOnce.Do(func() {
+		close(l.done)
+		l.wg.Wait()
+		err := l.w.Flush()
+		if err == nil {
+			err = l.f.Sync()
+		}
+		l.closeErr = errors.Join(err, l.f.Close())
+	})
+	return l.closeErr
 }
 
 func ReadAll(path string) (cmds [][][]byte, dropped int64, err error) {
