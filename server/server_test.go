@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -39,7 +40,8 @@ func TestArgCheck(t *testing.T) {
 }
 
 func TestPersist(t *testing.T) {
-	s, path := newPersistentServer(t)
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
 	c := connect(t, s)
 	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
 	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v2")
@@ -52,6 +54,7 @@ func TestPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	path := filepath.Join(dir, logFile)
 	cmds, _, err := aof.ReadAll(path)
 	if err != nil {
 		t.Fatal(err)
@@ -69,4 +72,27 @@ func TestPersist(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("log = %q, want %q", got, want)
 	}
+}
+
+func TestRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "low"}, "+OK\r\n"},
+		{[]string{"ENQ", "q1", "5", "high"}, "+OK\r\n"},
+		{[]string{"SADD", "q1", "20", "s1"}, "+OK\r\n"},
+		{[]string{"PUT", "q1", "k", "v"}, "+OK\r\n"},
+		{[]string{"INCR", "q1", "c", "3"}, ":3\r\n"},
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	runScriptOn(t, newServerAt(t, dir), []step{
+		{[]string{"QLEN", "q1"}, ":2\r\n"},
+		{[]string{"DEQ", "q1"}, "$4\r\nhigh\r\n"},
+		{[]string{"SLEN", "q1"}, ":1\r\n"},
+		{[]string{"PEEK", "q1", "k"}, "$1\r\nv\r\n"},
+		{[]string{"INCR", "q1", "c", "0"}, ":3\r\n"},
+	})
 }

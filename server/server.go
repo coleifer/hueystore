@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"path/filepath"
@@ -94,13 +95,50 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{logger: logger, instances: make(map[string]*instance)}
 	if cfg.Dir != "" {
-		l, err := aof.Open(filepath.Join(cfg.Dir, logFile), cfg.Fsync)
+		path := filepath.Join(cfg.Dir, logFile)
+		if err := s.replay(path); err != nil {
+			return nil, err
+		}
+		l, err := aof.Open(path, cfg.Fsync)
 		if err != nil {
 			return nil, err
 		}
 		s.log = l
 	}
 	return s, nil
+}
+
+func (s *Server) replay(path string) error {
+	cmds, dropped, err := aof.ReadAll(path)
+	if err != nil {
+		return err
+	}
+	if dropped > 0 {
+		s.logger.Warn("truncated partial command at end of log", "bytes", dropped)
+	}
+
+	type op struct {
+		cmd  command
+		args [][]byte
+	}
+	plan := make([]op, 0, len(cmds))
+	for i, args := range cmds {
+		cmd, err := parse(args)
+		if err == nil && !cmd.writes {
+			err = fmt.Errorf("%q does not modify data", args[0])
+		}
+		if err != nil {
+			return fmt.Errorf("replay: command %d: %w", i+1, err)
+		}
+		plan = append(plan, op{cmd, args})
+	}
+
+	discard := bufio.NewWriter(io.Discard)
+	for _, o := range plan {
+		o.cmd.fn(s, context.Background(), discard, o.args)
+	}
+	s.logger.Info("replayed log", "commands", len(plan))
+	return nil
 }
 
 // ListenAndServe starts a new listener for clients.
@@ -171,27 +209,35 @@ func (s *Server) serveConn(conn net.Conn) {
 	}
 }
 
-func (s *Server) dispatch(c *session, args [][]byte) {
+func parse(args [][]byte) (command, error) {
 	if len(args) == 0 {
-		resp.WriteError(c.w, "empty command")
-		return
+		return command{}, errors.New("empty command")
 	}
 	cmd, ok := commands[strings.ToUpper(string(args[0]))]
 	if !ok {
-		resp.WriteError(c.w, fmt.Sprintf("unknown command %q", args[0]))
-		return
+		return command{}, fmt.Errorf("unknown command %q", args[0])
 	}
-
 	if len(args) < cmd.min {
-		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected %d", args[0], cmd.min))
-		return
+		return command{}, fmt.Errorf("wrong number of arguments for %q, expected %d", args[0], cmd.min)
 	}
 	max := cmd.max
 	if max == 0 {
 		max = cmd.min
 	}
 	if max >= 0 && len(args) > max {
-		resp.WriteError(c.w, fmt.Sprintf("wrong number of arguments for %q, expected at most %d", args[0], max))
+		return command{}, fmt.Errorf("wrong number of arguments for %q, expected at most %d", args[0], max)
+	}
+	return cmd, nil
+}
+
+func (s *Server) dispatch(c *session, args [][]byte) {
+	if len(args) == 0 {
+		resp.WriteError(c.w, "empty command")
+		return
+	}
+	cmd, err := parse(args)
+	if err != nil {
+		resp.WriteError(c.w, err.Error())
 		return
 	}
 

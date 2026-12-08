@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -27,14 +26,14 @@ func newServer(t *testing.T) *Server {
 	return s
 }
 
-func newPersistentServer(t *testing.T) (*Server, string) {
+func newServerAt(t *testing.T, dir string) *Server {
 	t.Helper()
-	dir := t.TempDir()
 	s, err := New(Config{Logger: slog.New(slog.DiscardHandler), Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, filepath.Join(dir, logFile)
+	t.Cleanup(func() { s.Close() })
+	return s
 }
 
 func connect(t *testing.T, s *Server) *client {
@@ -87,6 +86,11 @@ type step struct {
 }
 
 func runScript(t *testing.T, script []step) {
+	t.Helper()
+	runScriptOn(t, newServer(t), script)
+}
+
+func runScriptOn(t *testing.T, s *Server, script []step) {
 	t.Helper()
 	c := connect(t, newServer(t))
 	for _, st := range script {
