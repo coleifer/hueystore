@@ -33,11 +33,13 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 		return
 	}
 	defer stop()
+	deq := [][]byte{[]byte("DEQ"), args[1]}
 
 	for {
 		s.mu.Lock()
 		inst := s.lookup(args[1])
 		if v, ok := inst.queue.Pop(); ok {
+			s.persist(deq)
 			s.mu.Unlock()
 			resp.WriteBulk(w, v)
 			return
@@ -51,7 +53,10 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 		case <-timeout:
 			s.mu.Lock()
 			inst.queueWaiters.remove(evt)
-			v, _ := inst.queue.Pop()
+			v, ok := inst.queue.Pop()
+			if ok {
+				s.persist(deq)
+			}
 			s.mu.Unlock()
 			resp.WriteBulk(w, v)
 			return

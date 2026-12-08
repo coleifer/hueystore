@@ -202,6 +202,9 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 	} else {
 		s.mu.Lock()
 		cmd.fn(s, context.Background(), c.w, args)
+		if cmd.writes {
+			s.persist(args)
+		}
 		s.mu.Unlock()
 	}
 }
@@ -213,6 +216,15 @@ func (s *Server) lookup(name []byte) *instance {
 		s.instances[string(name)] = inst
 	}
 	return inst
+}
+
+func (s *Server) persist(args [][]byte) {
+	if s.log == nil {
+		return
+	}
+	if err := s.log.Append(args); err != nil {
+		s.logger.Error("append to log failed", "err", err)
+	}
 }
 
 func (s *Server) cmdPing(ctx context.Context, w *bufio.Writer, args [][]byte) {
