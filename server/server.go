@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	logFile = "hueystore.aof"
+	logFile        = "hueystore.aof"
+	writesDisabled = "writes disabled: append to log failed"
 )
 
 // Config stores server settings.
@@ -39,6 +40,7 @@ type Server struct {
 	instances map[string]*instance
 	ln        net.Listener
 	log       *aof.Log
+	logErr    error
 }
 
 type instance struct {
@@ -242,9 +244,10 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 		stop()
 	} else {
 		s.mu.Lock()
-		cmd.fn(s, context.Background(), c.w, args)
-		if cmd.writes {
-			s.persist(args)
+		if cmd.writes && s.persist(args) != nil {
+			resp.WriteError(c.w, writesDisabled)
+		} else {
+			cmd.fn(s, context.Background(), c.w, args)
 		}
 		s.mu.Unlock()
 	}
@@ -259,13 +262,17 @@ func (s *Server) lookup(name []byte) *instance {
 	return inst
 }
 
-func (s *Server) persist(args [][]byte) {
+func (s *Server) persist(args [][]byte) error {
 	if s.log == nil {
-		return
+		return nil
 	}
-	if err := s.log.Append(args); err != nil {
-		s.logger.Error("append to log failed", "err", err)
+	if s.logErr == nil {
+		if err := s.log.Append(args); err != nil {
+			s.logger.Error("append to log failed", "err", err)
+			s.logErr = err
+		}
 	}
+	return s.logErr
 }
 
 func (s *Server) cmdPing(ctx context.Context, w *bufio.Writer, args [][]byte) {

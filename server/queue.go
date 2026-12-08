@@ -21,6 +21,25 @@ func (s *Server) cmdEnq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	resp.WriteSimple(w, "OK")
 }
 
+func (s *Server) dequeue(inst *instance, deq [][]byte) ([]byte, bool, error) {
+	if inst.queue.Len() == 0 {
+		return nil, false, nil
+	}
+	if err := s.persist(deq); err != nil {
+		return nil, false, err
+	}
+	v, ok := inst.queue.Pop()
+	return v, ok, nil
+}
+
+func replyPopped(w *bufio.Writer, v []byte, err error) {
+	if err != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
+	resp.WriteBulk(w, v)
+}
+
 func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	v, _ := inst.queue.Pop()
@@ -38,10 +57,9 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	for {
 		s.mu.Lock()
 		inst := s.lookup(args[1])
-		if v, ok := inst.queue.Pop(); ok {
-			s.persist(deq)
+		if v, ok, err := s.dequeue(inst, deq); ok || err != nil {
 			s.mu.Unlock()
-			resp.WriteBulk(w, v)
+			replyPopped(w, v, err)
 			return
 		}
 		evt := inst.queueWaiters.add()
@@ -53,12 +71,9 @@ func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 		case <-timeout:
 			s.mu.Lock()
 			inst.queueWaiters.remove(evt)
-			v, ok := inst.queue.Pop()
-			if ok {
-				s.persist(deq)
-			}
+			v, _, err := s.dequeue(inst, deq)
 			s.mu.Unlock()
-			resp.WriteBulk(w, v)
+			replyPopped(w, v, err)
 			return
 		case <-ctx.Done():
 			s.mu.Lock()
