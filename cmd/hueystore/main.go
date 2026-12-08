@@ -32,16 +32,21 @@ func main() {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	srv, err := server.New(server.Config{Logger: logger})
+	if err != nil {
+		logger.Error("server configuration failed", "err", err)
+		os.Exit(1)
+	}
+
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		logger.Error("listen failed", "err", err)
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	srv := server.New(server.Config{Logger: logger})
 	go func() {
 		<-ctx.Done()
 		logger.Info("shutting down")

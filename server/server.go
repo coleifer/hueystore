@@ -9,16 +9,24 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/coleifer/hueystore/aof"
 	"github.com/coleifer/hueystore/resp"
 	"github.com/coleifer/hueystore/store"
 )
 
+const (
+	logFile = "hueystore.aof"
+)
+
 // Config stores server settings.
 type Config struct {
-	Logger *slog.Logger // nil means slog.Default()
+	Logger *slog.Logger    // nil means slog.Default()
+	Dir    string          // empty to disable persistence
+	Fsync  aof.FsyncPolicy // zero value is aof.FsyncEverySecond
 }
 
 // Server for hueystore protocol, based on RESP2.
@@ -28,6 +36,7 @@ type Server struct {
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
 	ln        net.Listener
+	log       *aof.Log
 }
 
 type instance struct {
@@ -51,7 +60,7 @@ var commands = map[string]command{
 	"PING":     {fn: (*Server).cmdPing, min: 1},
 	"ENQ":      {fn: (*Server).cmdEnq, min: 4, writes: true},
 	"DEQ":      {fn: (*Server).cmdDeq, min: 2, writes: true},
-	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true, writes: true},
+	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true}, // writes through the DEQ command.
 	"QLEN":     {fn: (*Server).cmdQlen, min: 2},
 	"QITEMS":   {fn: (*Server).cmdQitems, min: 2, max: 3},
 	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2, writes: true},
@@ -78,12 +87,20 @@ var commands = map[string]command{
 }
 
 // New returns a Server configured by cfg.
-func New(cfg Config) *Server {
+func New(cfg Config) (*Server, error) {
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{logger: logger, instances: make(map[string]*instance)}
+	s := &Server{logger: logger, instances: make(map[string]*instance)}
+	if cfg.Dir != "" {
+		l, err := aof.Open(filepath.Join(cfg.Dir, logFile), cfg.Fsync)
+		if err != nil {
+			return nil, err
+		}
+		s.log = l
+	}
+	return s, nil
 }
 
 // ListenAndServe starts a new listener for clients.
@@ -118,10 +135,14 @@ func (s *Server) Serve(ln net.Listener) error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ln == nil {
-		return nil
+	var lnErr, logErr error
+	if s.ln != nil {
+		lnErr = s.ln.Close()
 	}
-	return s.ln.Close()
+	if s.log != nil {
+		logErr = s.log.Close()
+	}
+	return errors.Join(lnErr, logErr)
 }
 
 func (s *Server) serveConn(conn net.Conn) {

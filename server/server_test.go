@@ -1,6 +1,12 @@
 package server
 
-import "testing"
+import (
+	"bytes"
+	"slices"
+	"testing"
+
+	"github.com/coleifer/hueystore/aof"
+)
 
 func TestPing(t *testing.T) {
 	runScript(t, []step{
@@ -30,4 +36,37 @@ func TestArgCheck(t *testing.T) {
 		{[]string{"BDEQ", "q1", "1", "x"}, "-ERR wrong number of arguments for \"BDEQ\", expected at most 3\r\n"},
 		{[]string{"QITEMS", "q1", "1", "x"}, "-ERR wrong number of arguments for \"QITEMS\", expected at most 3\r\n"},
 	})
+}
+
+func TestPersist(t *testing.T) {
+	s, path := newPersistentServer(t)
+	c := connect(t, s)
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v2")
+	c.do(t, ":2\r\n", "QLEN", "q1")
+	c.do(t, "$2\r\nv1\r\n", "BDEQ", "q1", "100")
+	c.do(t, "$2\r\nv2\r\n", "DEQ", "q1")
+	c.do(t, "$-1\r\n", "BDEQ", "q1", "10")
+	c.do(t, "+OK\r\n", "PUT", "q1", "k", "v")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	cmds, _, err := aof.ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, args := range cmds {
+		got = append(got, string(bytes.Join(args, []byte(" "))))
+	}
+	want := []string{
+		"ENQ q1 0 v1",
+		"ENQ q1 0 v2",
+		"DEQ q1",
+		"DEQ q1",
+		"PUT q1 k v"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("log = %q, want %q", got, want)
+	}
 }
