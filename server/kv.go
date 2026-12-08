@@ -11,7 +11,7 @@ import (
 func (s *Server) cmdPut(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	key := string(args[2])
-	inst.kv.Put(key, args[3])
+	inst.kv.Put(key, args[3], 0)
 	inst.wakeKey(key)
 	resp.WriteSimple(w, "OK")
 }
@@ -79,7 +79,7 @@ func (s *Server) cmdHas(ctx context.Context, w *bufio.Writer, args [][]byte) {
 func (s *Server) cmdPutnx(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	key := string(args[2])
-	ok := inst.kv.PutIfEmpty(key, args[3])
+	ok := inst.kv.PutIfEmpty(key, args[3], 0)
 	if ok {
 		inst.wakeKey(key)
 	}

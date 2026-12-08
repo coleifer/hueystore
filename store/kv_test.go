@@ -1,46 +1,66 @@
 package store
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-func checkLookup(t *testing.T, name string, fn func(string) ([]byte, bool), k, expected string, expectOK bool) {
+func checkGet(t *testing.T, kv *KV, key, want string) {
 	t.Helper()
-	v, ok := fn(k)
-	if ok != expectOK || string(v) != expected {
-		t.Fatalf("%s(%q) = %q, %v, expected %q, %v", name, k, v, ok, expected, expectOK)
+	if v, ok := kv.Get(key); !ok || string(v) != want {
+		t.Fatalf("Get(%q) = %q, %v, want %q, true", key, v, ok, want)
 	}
+}
+
+func checkMissing(t *testing.T, kv *KV, key string) {
+	t.Helper()
+	if v, ok := kv.Get(key); ok {
+		t.Fatalf("Get(%q) = %q, want missing", key, v)
+	}
+}
+
+func put(kv *KV, key, value string) {
+	kv.Put(key, []byte(value), 0)
 }
 
 func TestKV(t *testing.T) {
 	kv := NewKV()
 
-	checkLookup(t, "Get", kv.Get, "k1", "", false)
+	checkMissing(t, kv, "k1")
 	checkLen(t, kv, 0)
-	kv.Put("k1", []byte("v1"))
-	checkLookup(t, "Get", kv.Get, "k1", "v1", true)
+	put(kv, "k1", "v1")
+	checkGet(t, kv, "k1", "v1")
 
-	kv.Put("k1", []byte("v2"))
-	checkLookup(t, "Get", kv.Get, "k1", "v2", true)
+	put(kv, "k1", "v2")
+	checkGet(t, kv, "k1", "v2")
 	checkLen(t, kv, 1)
 
-	checkLookup(t, "Get", kv.Get, "k2", "", false)
-	checkLookup(t, "Pop", kv.Pop, "k1", "v2", true)
-	checkLookup(t, "Pop", kv.Pop, "k1", "", false)
+	checkMissing(t, kv, "k2")
+	v, ok := kv.Pop("k1")
+	if !ok || string(v) != "v2" {
+		t.Fatalf("Pop(k1) = %q, want v2", v)
+	}
+	v, ok = kv.Pop("k1")
+	if ok {
+		t.Fatalf("Pop(k1) = %q, want missing", v)
+	}
+
 	checkLen(t, kv, 0)
-	checkLookup(t, "Get", kv.Get, "k1", "", false)
+	checkMissing(t, kv, "k1")
 }
 
 func TestKVPutIfEmpty(t *testing.T) {
 	kv := NewKV()
-	assertEqual(t, kv.PutIfEmpty("k1", []byte("v1")), true)
-	assertEqual(t, kv.PutIfEmpty("k1", []byte("v2")), false)
+	assertEqual(t, kv.PutIfEmpty("k1", []byte("v1"), 0), true)
+	assertEqual(t, kv.PutIfEmpty("k1", []byte("v2"), 0), false)
 	assertEqual(t, kv.Has("k1"), true)
-	checkLookup(t, "Get", kv.Get, "k1", "v1", true)
+	checkGet(t, kv, "k1", "v1")
 	checkLen(t, kv, 1)
 
 	assertEqual(t, kv.Delete("k1"), true)
 	assertEqual(t, kv.Delete("k1"), false)
 	assertEqual(t, kv.Has("k1"), false)
-	checkLookup(t, "Get", kv.Get, "k1", "", false)
+	checkMissing(t, kv, "k1")
 	checkLen(t, kv, 0)
 }
 
@@ -63,14 +83,14 @@ func TestKVCounters(t *testing.T) {
 
 func TestKVFlush(t *testing.T) {
 	kv := NewKV()
-	kv.Put("k1", []byte("v1"))
-	kv.Put("k2", []byte("v2"))
+	put(kv, "k1", "v1")
+	put(kv, "k2", "v2")
 	kv.Incr("i1", 1)
 	kv.Incr("i2", 2)
 
 	kv.Flush()
-	checkLookup(t, "Get", kv.Get, "k1", "", false)
-	checkLookup(t, "Get", kv.Get, "k2", "", false)
+	checkMissing(t, kv, "k1")
+	checkMissing(t, kv, "k2")
 	checkLen(t, kv, 0)
 
 	assertEqual(t, kv.Incr("i1", 2), 3) // Counters unaffected.
@@ -80,10 +100,39 @@ func TestKVFlush(t *testing.T) {
 
 func TestKVItems(t *testing.T) {
 	kv := NewKV()
-	kv.Put("k1", []byte("v1"))
-	kv.Put("k2", []byte("v2"))
+	put(kv, "k1", "v1")
+	put(kv, "k2", "v2")
 	items := kv.Items()
 	assertEqual(t, string(items["k1"]), "v1")
 	assertEqual(t, string(items["k2"]), "v2")
 	assertEqual(t, len(items), 2)
+}
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) now() time.Time          { return c.t }
+func (c *fakeClock) advance(d time.Duration) { c.t = c.t.Add(d) }
+
+func TestKVExpiry(t *testing.T) {
+	clock := &fakeClock{t: time.UnixMilli(1000)}
+	kv := NewKV()
+	kv.now = clock.now
+
+	kv.Put("short", []byte("s"), 2000)
+	put(kv, "forever", "f")
+	checkGet(t, kv, "short", "s")
+	checkLen(t, kv, 2)
+
+	clock.advance(time.Second) // now == deadline: still live
+	checkGet(t, kv, "short", "s")
+
+	clock.advance(time.Millisecond)
+	checkMissing(t, kv, "short")
+	assertEqual(t, kv.Has("short"), false)
+	checkGet(t, kv, "forever", "f")
+	checkLen(t, kv, 1)
+	assertEqual(t, len(kv.Items()), 1)
+
+	assertEqual(t, kv.PutIfEmpty("short", []byte("s2"), 0), true) // expired key counts as empty
+	checkGet(t, kv, "short", "s2")
 }

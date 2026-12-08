@@ -1,37 +1,53 @@
 package store
 
-import "maps"
+import (
+	"time"
+)
+
+type item struct {
+	value    []byte
+	deadline int64 // Unix milliseconds, 0 = never.
+}
+
+func (i item) expired(now int64) bool {
+	return i.deadline > 0 && i.deadline < now
+}
 
 // KV is a key/value store for task results and other data, with a
 // separate set of integer counters. Create one with NewKV.
 type KV struct {
-	data     map[string][]byte
+	data     map[string]item
 	counters map[string]int64
+	now      func() time.Time
 }
 
 // NewKV returns an empty KV.
 func NewKV() *KV {
 	return &KV{
-		data:     make(map[string][]byte),
+		data:     make(map[string]item),
 		counters: make(map[string]int64),
+		now:      time.Now,
 	}
 }
 
 // Put sets key to value, replacing any existing value. The store keeps
 // value, so the caller must not modify it afterward.
-func (kv *KV) Put(key string, value []byte) {
-	kv.data[key] = value
+func (kv *KV) Put(key string, value []byte, deadline int64) {
+	kv.data[key] = item{value: value, deadline: deadline}
 }
 
 // Get returns the value at key and whether it exists.
 func (kv *KV) Get(key string) ([]byte, bool) {
-	v, ok := kv.data[key]
-	return v, ok
+	i, ok := kv.data[key]
+	if !ok || i.expired(kv.now().UnixMilli()) {
+		return nil, false
+	}
+	return i.value, true
 }
 
 // Pop removes key and returns its value and whether it existed.
 func (kv *KV) Pop(key string) ([]byte, bool) {
-	v, ok := kv.data[key]
+	v, ok := kv.Get(key)
 	delete(kv.data, key)
 	return v, ok
 }
@@ -44,23 +60,30 @@ func (kv *KV) Delete(key string) bool {
 
 // Has reports whether key exists.
 func (kv *KV) Has(key string) bool {
-	_, ok := kv.data[key]
+	_, ok := kv.Get(key)
 	return ok
 }
 
 // PutIfEmpty sets key to value only if key does not exist, and reports
 // whether it did.
-func (kv *KV) PutIfEmpty(key string, value []byte) bool {
+func (kv *KV) PutIfEmpty(key string, value []byte, deadline int64) bool {
 	if kv.Has(key) {
 		return false
 	}
-	kv.data[key] = value
+	kv.data[key] = item{value: value, deadline: deadline}
 	return true
 }
 
 // Len returns the number of keys. Counters are not included.
 func (kv *KV) Len() int {
-	return len(kv.data)
+	now := kv.now().UnixMilli()
+	n := 0
+	for _, it := range kv.data {
+		if !it.expired(now) {
+			n++
+		}
+	}
+	return n
 }
 
 // Incr adds amount to the counter at key and returns the new value. A
@@ -80,7 +103,7 @@ func (kv *KV) DeleteCounter(key string) {
 
 // Flush removes every key. Counters are not affected.
 func (kv *KV) Flush() {
-	kv.data = make(map[string][]byte)
+	kv.data = make(map[string]item)
 }
 
 // FlushCounters removes every counter.
@@ -90,5 +113,12 @@ func (kv *KV) FlushCounters() {
 
 // Items returns a copy of every key and value.
 func (kv *KV) Items() map[string][]byte {
-	return maps.Clone(kv.data)
+	now := kv.now().UnixMilli()
+	out := make(map[string][]byte, len(kv.data))
+	for k, it := range kv.data {
+		if !it.expired(now) {
+			out[k] = it.value
+		}
+	}
+	return out
 }
