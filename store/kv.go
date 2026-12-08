@@ -30,7 +30,8 @@ func NewKV() *KV {
 	}
 }
 
-// Put sets key to value, replacing any existing value. The store keeps
+// Put sets key to value, replacing any existing value. The key expires at
+// deadline, in Unix milliseconds, or never if deadline is 0. The store keeps
 // value, so the caller must not modify it afterward.
 func (kv *KV) Put(key string, value []byte, deadline int64) {
 	kv.data[key] = item{value: value, deadline: deadline}
@@ -64,8 +65,8 @@ func (kv *KV) Has(key string) bool {
 	return ok
 }
 
-// PutIfEmpty sets key to value only if key does not exist, and reports
-// whether it did.
+// PutIfEmpty sets key to value only if key does not exist or has expired,
+// and reports whether it did. deadline works as in Put.
 func (kv *KV) PutIfEmpty(key string, value []byte, deadline int64) bool {
 	if kv.Has(key) {
 		return false
@@ -74,7 +75,7 @@ func (kv *KV) PutIfEmpty(key string, value []byte, deadline int64) bool {
 	return true
 }
 
-// Len returns the number of keys. Counters are not included.
+// Len returns the number of live keys. Counters are not included.
 func (kv *KV) Len() int {
 	now := kv.now().UnixMilli()
 	n := 0
@@ -111,7 +112,7 @@ func (kv *KV) FlushCounters() {
 	kv.counters = make(map[string]int64)
 }
 
-// Items returns a copy of every key and value.
+// Items returns a copy of every live key and value.
 func (kv *KV) Items() map[string][]byte {
 	now := kv.now().UnixMilli()
 	out := make(map[string][]byte, len(kv.data))
