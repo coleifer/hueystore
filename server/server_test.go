@@ -114,3 +114,20 @@ func TestReplayReject(t *testing.T) {
 		t.Fatal("New accepted a log containing a read command")
 	}
 }
+
+func TestWritesDisabled(t *testing.T) {
+	s := newServerAt(t, t.TempDir())
+	c := connect(t, s)
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	s.mu.Lock()
+	s.log.Close()
+	s.mu.Unlock()
+
+	disabled := "-ERR " + writesDisabled + "\r\n"
+	c.do(t, disabled, "ENQ", "q1", "0", "v2")
+	c.do(t, ":1\r\n", "QLEN", "q1")
+	c.do(t, disabled, "BDEQ", "q1", "10")
+	c.do(t, ":1\r\n", "QLEN", "q1")
+	c.do(t, disabled, "PUT", "q1", "k", "v")
+	c.do(t, ":1\r\n", "QLEN", "q1")
+}
