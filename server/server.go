@@ -170,14 +170,14 @@ func (s *Server) Serve(ln net.Listener) error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var lnErr, logErr error
+	var lnErr, closeErr error
 	if s.ln != nil {
 		lnErr = s.ln.Close()
 	}
 	if s.log != nil {
-		logErr = s.log.Close()
+		closeErr = s.log.Close()
 	}
-	return errors.Join(lnErr, logErr)
+	return errors.Join(lnErr, closeErr)
 }
 
 func (s *Server) serveConn(conn net.Conn) {
