@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -95,6 +96,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{logger: logger, instances: make(map[string]*instance)}
 	if cfg.Dir != "" {
+		if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
+			return nil, err
+		}
 		path := filepath.Join(cfg.Dir, logFile)
 		if err := s.replay(path); err != nil {
 			return nil, err

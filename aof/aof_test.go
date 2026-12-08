@@ -158,3 +158,46 @@ func TestReadAllCorrupt(t *testing.T) {
 		t.Fatalf("expected error, got %v", err)
 	}
 }
+
+func TestParsePolicy(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    FsyncPolicy
+		wantErr bool
+	}{
+		{"always", FsyncAlways, false},
+		{"everysec", FsyncEverySecond, false},
+		{"never", FsyncNever, false},
+		{"", 0, true},
+		{"unknown", 0, true},
+	}
+	for _, tc := range tests {
+		got, err := ParsePolicy(tc.in)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Errorf("ParsePolicy(%q) = %v, %v", tc.in, got, err)
+		}
+		if err == nil && got.String() != tc.in {
+			t.Errorf("%v.String() = %q, want %q", got, got.String(), tc.in)
+		}
+	}
+}
+
+func TestPolicies(t *testing.T) {
+	for _, p := range []FsyncPolicy{FsyncEverySecond, FsyncAlways, FsyncNever} {
+		t.Run(p.String(), func(t *testing.T) {
+			path := tempPath(t)
+			l, err := Open(path, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"))
+			closeLog(t, l)
+			closeLog(t, l) // second Close is safe.
+			got, _, err := ReadAll(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCommands(t, got, [][][]byte{cmd("ENQ", "q1", "1", "v1")})
+		})
+	}
+}

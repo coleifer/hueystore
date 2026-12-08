@@ -4,6 +4,7 @@ package aof
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -21,6 +22,12 @@ const (
 	FsyncNever
 )
 
+var policyNames = [...]string{
+	FsyncEverySecond: "everysec",
+	FsyncAlways:      "always",
+	FsyncNever:       "never",
+}
+
 type Log struct {
 	f         *os.File
 	w         *bufio.Writer
@@ -37,6 +44,9 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 		return nil, err
 	}
 	l := &Log{f: f, w: bufio.NewWriter(f), policy: policy, done: make(chan struct{})}
+	if policy != FsyncEverySecond {
+		return l, nil
+	}
 	l.wg.Go(func() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
@@ -118,4 +128,20 @@ func ReadAll(path string) (cmds [][][]byte, dropped int64, err error) {
 		good = pos - int64(r.Buffered()) // Subtract what is sitting in buffer.
 	}
 	return cmds, 0, nil
+}
+
+func (p FsyncPolicy) String() string {
+	if p < 0 || int(p) >= len(policyNames) {
+		return fmt.Sprintf("FsyncPolicy(%d)", int(p))
+	}
+	return policyNames[p]
+}
+
+func ParsePolicy(s string) (FsyncPolicy, error) {
+	for p, name := range policyNames {
+		if s == name {
+			return FsyncPolicy(p), nil
+		}
+	}
+	return 0, fmt.Errorf("invalid fsync policy %q (want always, everysec, never)", s)
 }

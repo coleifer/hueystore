@@ -12,11 +12,14 @@ import (
 	"runtime/debug"
 	"syscall"
 
+	"github.com/coleifer/hueystore/aof"
 	"github.com/coleifer/hueystore/server"
 )
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:6377", "listen address")
+	dir := flag.String("dir", "data", "data directory")
+	policy := flag.String("fsync", "everysec", "fsync policy (always, everysec, never)")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
@@ -32,10 +35,20 @@ func main() {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
+	p, err := aof.ParsePolicy(*policy)
+	if err != nil {
+		logger.Error("invalid policy", "err", err)
+		os.Exit(1)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv, err := server.New(server.Config{Logger: logger})
+	srv, err := server.New(server.Config{
+		Logger: logger,
+		Dir:    *dir,
+		Fsync:  p,
+	})
 	if err != nil {
 		logger.Error("server configuration failed", "err", err)
 		os.Exit(1)
@@ -53,7 +66,7 @@ func main() {
 		srv.Close()
 	}()
 
-	logger.Info("listening", "addr", ln.Addr().String(), "version", version())
+	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", p, "version", version())
 	if err := srv.Serve(ln); err != nil {
 		logger.Error("server stopped", "err", err)
 		os.Exit(1)
