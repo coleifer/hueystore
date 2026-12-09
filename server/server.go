@@ -36,11 +36,12 @@ type Config struct {
 
 // Server for hueystore protocol, based on RESP2.
 type Server struct {
-	logger    *slog.Logger
-	sweepDone chan struct{}
-	sweepWg   sync.WaitGroup
-	closeOnce sync.Once
-	closeErr  error
+	logger       *slog.Logger
+	leaseTimeout time.Duration
+	sweepDone    chan struct{}
+	sweepWg      sync.WaitGroup
+	closeOnce    sync.Once
+	closeErr     error
 
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
@@ -108,9 +109,10 @@ func New(cfg Config) (*Server, error) {
 		logger = slog.Default()
 	}
 	s := &Server{
-		logger:    logger,
-		instances: make(map[string]*instance),
-		sweepDone: make(chan struct{}),
+		logger:       logger,
+		leaseTimeout: cfg.LeaseTimeout,
+		instances:    make(map[string]*instance),
+		sweepDone:    make(chan struct{}),
 	}
 	if cfg.Dir != "" {
 		if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {

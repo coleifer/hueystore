@@ -94,3 +94,27 @@ func TestLease(t *testing.T) {
 		{[]string{"LEASE", "q1", "0"}, "$-1\r\n"},
 	})
 }
+
+func TestBlease(t *testing.T) {
+	s := newServer(t)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "100"}, "*2\r\n:1\r\n$1\r\nv\r\n"},
+		{[]string{"BLEASE", "q1", "10"}, "$-1\r\n"},
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+	})
+}
+
+func TestBleaseWake(t *testing.T) {
+	s := newServer(t)
+	a, b := connect(t, s), connect(t, s)
+
+	start := time.Now()
+	a.send(t, "BLEASE", "q1", "2000")
+	time.Sleep(50 * time.Millisecond)
+	b.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	a.expect(t, "*2\r\n:1\r\n$2\r\nv1\r\n")
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("BLEASE took %v, should have woken after ENQ", d)
+	}
+}

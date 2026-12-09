@@ -98,6 +98,25 @@ func TestRestart(t *testing.T) {
 	})
 }
 
+func TestLeaseRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v1"}, "+OK\r\n"},
+		{[]string{"ENQ", "q1", "0", "v2"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "100"}, "*2\r\n:1\r\n$2\r\nv1\r\n"},
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	runScriptOn(t, newServerAt(t, dir), []step{
+		{[]string{"QLEN", "q1"}, ":1\r\n"},
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+		{[]string{"BLEASE", "q1", "100"}, "*2\r\n:2\r\n$2\r\nv2\r\n"},
+	})
+}
+
 func TestReplayReject(t *testing.T) {
 	dir := t.TempDir()
 	l, err := aof.Open(filepath.Join(dir, logFile), aof.FsyncEverySecond)

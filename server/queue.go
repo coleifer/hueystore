@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"github.com/coleifer/hueystore/resp"
 )
@@ -47,43 +48,15 @@ func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 }
 
 func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	timeout, stop, ok := readTimeout(w, args, 2)
-	if !ok {
-		return
-	}
-	defer stop()
 	deq := [][]byte{[]byte("DEQ"), args[1]}
-
-	for {
-		s.mu.Lock()
-		inst := s.lookup(args[1])
-		if v, ok, err := s.dequeue(inst, deq); ok || err != nil {
-			s.mu.Unlock()
-			replyPopped(w, v, err)
-			return
+	s.blockingTake(ctx, w, args, func(inst *instance) bool {
+		v, ok, err := s.dequeue(inst, deq)
+		if !ok && err == nil {
+			return false // queue empty, keep waiting.
 		}
-		evt := inst.queueWaiters.add()
-		s.mu.Unlock()
-
-		select {
-		case <-evt:
-			// woke up, try again.
-		case <-timeout:
-			s.mu.Lock()
-			inst.queueWaiters.remove(evt)
-			v, _, err := s.dequeue(inst, deq)
-			s.mu.Unlock()
-			replyPopped(w, v, err)
-			return
-		case <-ctx.Done():
-			s.mu.Lock()
-			if !inst.queueWaiters.remove(evt) {
-				inst.queueWaiters.wakeOne()
-			}
-			s.mu.Unlock()
-			return
-		}
-	}
+		replyPopped(w, v, err)
+		return true
+	})
 }
 
 func (s *Server) cmdQlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -105,7 +78,20 @@ func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) 
 }
 
 func (s *Server) cmdBlease(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	//inst := s.lookup(args[1])
+	s.blockingTake(ctx, w, args, func(inst *instance) bool {
+		if inst.queue.Len() == 0 {
+			return false
+		}
+		deadline := time.Now().Add(s.leaseTimeout).UnixMilli()
+		cmd := [][]byte{[]byte("LEASE"), args[1], []byte(strconv.FormatInt(deadline, 10))}
+		if err := s.persist(cmd); err != nil {
+			resp.WriteError(w, writesDisabled)
+			return true
+		}
+		id, v, _ := leaseNext(inst, deadline)
+		writeLease(w, id, v)
+		return true
+	})
 }
 
 func leaseNext(inst *instance, deadline int64) (uint64, []byte, bool) {
