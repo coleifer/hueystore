@@ -60,7 +60,7 @@ func (c *client) read(t *testing.T, n int) string {
 	c.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 	got := make([]byte, n)
 	if _, err := io.ReadFull(c.r, got); err != nil {
-		t.Fatalf("reading reply: %v", err)
+		t.Fatalf("reading reply: %v (got %q)", err, got[:n])
 	}
 	return string(got)
 }
