@@ -13,6 +13,25 @@ func TestPriority(t *testing.T) {
 	checkPop(t, &q, "low")
 }
 
+func TestPopPriority(t *testing.T) {
+	var q Queue
+	q.Push([]byte("low"), 1)
+	q.Push([]byte("high"), 5)
+
+	v, p, ok := q.PopWithPriority()
+	if !ok || string(v) != "high" || p != 5 {
+		t.Fatalf("PopWithPriority() = (%q, %v, %v), expected high, 5, true", v, p, ok)
+	}
+	v, p, ok = q.PopWithPriority()
+	if !ok || string(v) != "low" || p != 1 {
+		t.Fatalf("PopWithPriority() = (%q, %v, %v), expected low, 1, true", v, p, ok)
+	}
+	_, _, ok = q.PopWithPriority()
+	if ok {
+		t.Fatalf("PopWithPriority() should have been empty.")
+	}
+}
+
 func TestFIFO(t *testing.T) {
 	var q Queue
 	q.Push([]byte("a"), 1)
