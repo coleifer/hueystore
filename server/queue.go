@@ -108,8 +108,33 @@ func (s *Server) cmdBlease(ctx context.Context, w *bufio.Writer, args [][]byte) 
 	//inst := s.lookup(args[1])
 }
 
+func leaseNext(inst *instance, deadline int64) (uint64, []byte, bool) {
+	v, prio, ok := inst.queue.PopWithPriority()
+	if !ok {
+		return 0, nil, false
+	}
+	id := inst.leases.Add(v, prio, deadline)
+	return id, v, ok
+}
+
+func writeLease(w *bufio.Writer, id uint64, v []byte) {
+	resp.WriteArray(w, 2)
+	resp.WriteInt(w, int64(id))
+	resp.WriteBulk(w, v)
+}
+
 func (s *Server) cmdLease(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	//inst := s.lookup(args[1])
+	deadline, ok := readInt(w, args[2], 0)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	id, v, ok := leaseNext(inst, deadline)
+	if !ok {
+		resp.WriteBulk(w, nil)
+		return
+	}
+	writeLease(w, id, v)
 }
 
 func (s *Server) cmdAck(ctx context.Context, w *bufio.Writer, args [][]byte) {

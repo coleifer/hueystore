@@ -83,3 +83,14 @@ func TestAck(t *testing.T) {
 		{[]string{"ACK", "q1", "0"}, "-ERR invalid \"0\" (must be >= 1)\r\n"},
 	})
 }
+
+func TestLease(t *testing.T) {
+	s := newServer(t)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v"}, "+OK\r\n"},
+		{[]string{"LEASE", "q1", "0"}, "*2\r\n:1\r\n$1\r\nv\r\n"},
+		{[]string{"QLEN", "q1"}, ":0\r\n"},
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+		{[]string{"LEASE", "q1", "0"}, "$-1\r\n"},
+	})
+}
