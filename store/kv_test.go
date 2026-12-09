@@ -136,3 +136,29 @@ func TestKVExpiry(t *testing.T) {
 	assertEqual(t, kv.PutIfEmpty("short", []byte("s2"), 0), true) // expired key counts as empty
 	checkGet(t, kv, "short", "s2")
 }
+
+func TestSweep(t *testing.T) {
+	clock := &fakeClock{t: time.UnixMilli(1000)}
+	kv := NewKV()
+	kv.now = clock.now
+
+	kv.Put("a", []byte("1"), 2000)
+	kv.Put("b", []byte("2"), 3000)
+	kv.Put("c", []byte("3"), 2000)
+	kv.Put("c", []byte("4"), 5000)
+	kv.PutIfEmpty("d", []byte("4"), 2000)
+
+	clock.advance(time.Second)
+	assertEqual(t, kv.Sweep(), 0)
+	assertEqual(t, len(kv.data), 4)
+
+	clock.advance(time.Millisecond)
+	assertEqual(t, kv.Sweep(), 2) // a and d
+	assertEqual(t, len(kv.data), 2)
+	checkMissing(t, kv, "a")
+	checkGet(t, kv, "c", "4")
+
+	clock.advance(time.Hour)
+	assertEqual(t, kv.Sweep(), 2) // b and c
+	assertEqual(t, len(kv.data), 0)
+}

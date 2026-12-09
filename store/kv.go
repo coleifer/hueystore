@@ -18,6 +18,7 @@ func (i item) expired(now int64) bool {
 type KV struct {
 	data     map[string]item
 	counters map[string]int64
+	expiries Schedule
 	now      func() time.Time
 }
 
@@ -35,6 +36,9 @@ func NewKV() *KV {
 // value, so the caller must not modify it afterward.
 func (kv *KV) Put(key string, value []byte, deadline int64) {
 	kv.data[key] = item{value: value, deadline: deadline}
+	if deadline > 0 {
+		kv.expiries.Add([]byte(key), deadline)
+	}
 }
 
 // Get returns the value at key and whether it exists.
@@ -71,7 +75,7 @@ func (kv *KV) PutIfEmpty(key string, value []byte, deadline int64) bool {
 	if kv.Has(key) {
 		return false
 	}
-	kv.data[key] = item{value: value, deadline: deadline}
+	kv.Put(key, value, deadline)
 	return true
 }
 
@@ -105,6 +109,7 @@ func (kv *KV) DeleteCounter(key string) {
 // Flush removes every key. Counters are not affected.
 func (kv *KV) Flush() {
 	kv.data = make(map[string]item)
+	kv.expiries.Flush()
 }
 
 // FlushCounters removes every counter.
@@ -122,4 +127,17 @@ func (kv *KV) Items() map[string][]byte {
 		}
 	}
 	return out
+}
+
+// Sweep removes expired items from the store.
+func (kv *KV) Sweep() int {
+	var n int
+	t := kv.now().UnixMilli()
+	for _, k := range kv.expiries.PopDue(t - 1) {
+		if it, ok := kv.data[string(k)]; ok && it.expired(t) {
+			delete(kv.data, string(k))
+			n++
+		}
+	}
+	return n
 }

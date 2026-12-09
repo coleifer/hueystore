@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coleifer/hueystore/aof"
 	"github.com/coleifer/hueystore/resp"
@@ -34,7 +35,11 @@ type Config struct {
 
 // Server for hueystore protocol, based on RESP2.
 type Server struct {
-	logger *slog.Logger
+	logger    *slog.Logger
+	sweepDone chan struct{}
+	sweepWg   sync.WaitGroup
+	closeOnce sync.Once
+	closeErr  error
 
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
@@ -97,7 +102,11 @@ func New(cfg Config) (*Server, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Server{logger: logger, instances: make(map[string]*instance)}
+	s := &Server{
+		logger:    logger,
+		instances: make(map[string]*instance),
+		sweepDone: make(chan struct{}),
+	}
 	if cfg.Dir != "" {
 		if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
 			return nil, err
@@ -112,6 +121,18 @@ func New(cfg Config) (*Server, error) {
 		}
 		s.log = l
 	}
+	s.sweepWg.Go(func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				s.sweepExpired()
+			case <-s.sweepDone:
+				return
+			}
+		}
+	})
 	return s, nil
 }
 
@@ -169,16 +190,32 @@ func (s *Server) Serve(ln net.Listener) error {
 
 // Close stops accepting new connections.
 func (s *Server) Close() error {
+	s.closeOnce.Do(func() {
+		close(s.sweepDone)
+		s.sweepWg.Wait() // wait before locking as may hold mutex.
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var lnErr, aofErr error
+		if s.ln != nil {
+			lnErr = s.ln.Close()
+		}
+		if s.log != nil {
+			aofErr = s.log.Close()
+		}
+		s.closeErr = errors.Join(lnErr, aofErr)
+	})
+	return s.closeErr
+}
+
+func (s *Server) sweepExpired() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var lnErr, closeErr error
-	if s.ln != nil {
-		lnErr = s.ln.Close()
+	for q, inst := range s.instances {
+		n := inst.kv.Sweep()
+		if n > 0 {
+			s.logger.Debug("flushed expired", "expired", n, "queue", q)
+		}
 	}
-	if s.log != nil {
-		closeErr = s.log.Close()
-	}
-	return errors.Join(lnErr, closeErr)
 }
 
 func (s *Server) serveConn(conn net.Conn) {
