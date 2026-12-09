@@ -143,3 +143,29 @@ func TestDlq(t *testing.T) {
 		t.Fatalf("dlq has %d tasks, want 0", n)
 	}
 }
+
+func TestDlqRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	s.leaseTimeout = 20 * time.Millisecond
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v1"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "100"}, "*2\r\n:1\r\n$2\r\nv1\r\n"},
+	})
+
+	time.Sleep(30 * time.Millisecond)
+	s.sweepExpired()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s2 := newServerAt(t, dir)
+	if n := dlqLen(s2, "q1"); n != 1 {
+		t.Fatalf("dlq after restart has %d tasks, want 1", n)
+	}
+	runScriptOn(t, s2, []step{
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+	})
+	if n := dlqLen(s2, "q1"); n != 0 {
+		t.Fatalf("dlq after restart has %d tasks, want 0", n)
+	}
+}
