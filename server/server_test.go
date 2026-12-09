@@ -69,7 +69,7 @@ func TestPersist(t *testing.T) {
 		"ENQ q1 0 v2",
 		"DEQ q1",
 		"DEQ q1",
-		"PUT q1 k v"}
+		"PUTAT q1 k v 0"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("log = %q, want %q", got, want)
 	}

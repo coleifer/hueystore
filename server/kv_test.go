@@ -28,6 +28,35 @@ func TestKVScript(t *testing.T) {
 	})
 }
 
+func TestKVTTL(t *testing.T) {
+	c := connect(t, newServer(t))
+	c.do(t, "+OK\r\n", "PUT", "q1", "k", "v", "30")
+	c.do(t, "$1\r\nv\r\n", "PEEK", "q1", "k")
+	c.do(t, ":0\r\n", "PUTNX", "q1", "k", "v2")
+	time.Sleep(50 * time.Millisecond)
+	c.do(t, "$-1\r\n", "PEEK", "q1", "k")
+	c.do(t, ":0\r\n", "HAS", "q1", "k")
+	c.do(t, ":1\r\n", "PUTNX", "q1", "k", "v2")
+	c.do(t, "$2\r\nv2\r\n", "PEEK", "q1", "k")
+}
+
+func TestRestartExpiry(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	runScriptOn(t, s, []step{
+		{[]string{"PUT", "q1", "short", "v", "30"}, "+OK\r\n"},
+		{[]string{"PUT", "q1", "keep", "v"}, "+OK\r\n"},
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	runScriptOn(t, newServerAt(t, dir), []step{
+		{[]string{"HAS", "q1", "short"}, ":0\r\n"},
+		{[]string{"HAS", "q1", "keep"}, ":1\r\n"},
+	})
+}
+
 func TestCounterScript(t *testing.T) {
 	runScript(t, []step{
 		{[]string{"INCR", "q1", "c1", "1"}, ":1\r\n"},

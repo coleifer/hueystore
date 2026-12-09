@@ -4,15 +4,40 @@ import (
 	"bufio"
 	"context"
 	"math"
+	"strconv"
+	"time"
 
 	"github.com/coleifer/hueystore/resp"
 )
 
+func deadlineFor(w *bufio.Writer, args [][]byte, i int) (int64, bool) {
+	ttl, ok := readOptional(w, args, i)
+	if !ok || ttl == 0 {
+		return 0, ok
+	}
+	return time.Now().UnixMilli() + ttl, true
+}
+
+func (s *Server) putAt(inst *instance, name, key, value []byte, deadline int64) error {
+	d := []byte(strconv.FormatInt(deadline, 10))
+	if err := s.persist([][]byte{[]byte("PUTAT"), name, key, value, d}); err != nil {
+		return err
+	}
+	inst.kv.Put(string(key), value, deadline)
+	inst.wakeKey(string(key))
+	return nil
+}
+
 func (s *Server) cmdPut(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	deadline, ok := deadlineFor(w, args, 4)
+	if !ok {
+		return
+	}
 	inst := s.lookup(args[1])
-	key := string(args[2])
-	inst.kv.Put(key, args[3], 0)
-	inst.wakeKey(key)
+	if err := s.putAt(inst, args[1], args[2], args[3], deadline); err != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
 	resp.WriteSimple(w, "OK")
 }
 
@@ -77,13 +102,32 @@ func (s *Server) cmdHas(ctx context.Context, w *bufio.Writer, args [][]byte) {
 }
 
 func (s *Server) cmdPutnx(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	deadline, ok := deadlineFor(w, args, 4)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	if inst.kv.Has(string(args[2])) {
+		resp.WriteBool(w, false)
+		return
+	}
+	if err := s.putAt(inst, args[1], args[2], args[3], deadline); err != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
+	resp.WriteBool(w, true)
+}
+
+func (s *Server) cmdPutat(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	deadline, ok := readOptional(w, args, 4)
+	if !ok {
+		return
+	}
 	inst := s.lookup(args[1])
 	key := string(args[2])
-	ok := inst.kv.PutIfEmpty(key, args[3], 0)
-	if ok {
-		inst.wakeKey(key)
-	}
-	resp.WriteBool(w, ok)
+	inst.kv.Put(key, args[3], deadline)
+	inst.wakeKey(key)
+	resp.WriteSimple(w, "OK")
 }
 
 func (s *Server) cmdMpeek(ctx context.Context, w *bufio.Writer, args [][]byte) {
