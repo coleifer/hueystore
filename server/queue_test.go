@@ -73,3 +73,13 @@ func TestBdeqPipelined(t *testing.T) {
 	a.expect(t, "$2\r\nv1\r\n")
 	a.expect(t, "+PONG\r\n")
 }
+
+func TestAck(t *testing.T) {
+	s := newServer(t)
+	s.lookup([]byte("q1")).leases.Add([]byte("task"), 0, 0)
+	runScriptOn(t, s, []step{
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+		{[]string{"ACK", "q1", "1"}, ":0\r\n"},
+		{[]string{"ACK", "q1", "0"}, "-ERR invalid \"0\" (must be >= 1)\r\n"},
+	})
+}

@@ -103,3 +103,20 @@ func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) 
 	inst.queue.Flush()
 	resp.WriteSimple(w, "OK")
 }
+
+func (s *Server) cmdBlease(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	//inst := s.lookup(args[1])
+}
+
+func (s *Server) cmdLease(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	//inst := s.lookup(args[1])
+}
+
+func (s *Server) cmdAck(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	id, ok := readInt(w, args[2], 1)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	resp.WriteBool(w, inst.leases.Ack(uint64(id)))
+}

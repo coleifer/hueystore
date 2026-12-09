@@ -28,9 +28,10 @@ const (
 
 // Config stores server settings.
 type Config struct {
-	Logger *slog.Logger    // nil means slog.Default()
-	Dir    string          // empty to disable persistence
-	Fsync  aof.FsyncPolicy // zero value is aof.FsyncEverySecond
+	Logger       *slog.Logger    // nil means slog.Default()
+	Dir          string          // empty to disable persistence
+	Fsync        aof.FsyncPolicy // zero value is aof.FsyncEverySecond
+	LeaseTimeout time.Duration   // lease timeout, >= longest task
 }
 
 // Server for hueystore protocol, based on RESP2.
@@ -52,6 +53,7 @@ type instance struct {
 	queue        store.Queue
 	schedule     store.Schedule
 	kv           *store.KV
+	leases       *store.Leases
 	queueWaiters waiters
 	keyWaiters   map[string]*waiters
 }
@@ -73,6 +75,9 @@ var commands = map[string]command{
 	"QLEN":     {fn: (*Server).cmdQlen, min: 2},
 	"QITEMS":   {fn: (*Server).cmdQitems, min: 2, max: 3},
 	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2, writes: true},
+	"BLEASE":   {fn: (*Server).cmdBlease, min: 2, max: 3, blocking: true},
+	"LEASE":    {fn: (*Server).cmdLease, min: 3, writes: true},
+	"ACK":      {fn: (*Server).cmdAck, min: 3, writes: true},
 	"SADD":     {fn: (*Server).cmdSadd, min: 4, writes: true},
 	"SREAD":    {fn: (*Server).cmdSread, min: 3, writes: true},
 	"SLEN":     {fn: (*Server).cmdSlen, min: 2},
@@ -294,7 +299,11 @@ func (s *Server) dispatch(c *session, args [][]byte) {
 func (s *Server) lookup(name []byte) *instance {
 	inst, ok := s.instances[string(name)]
 	if !ok {
-		inst = &instance{kv: store.NewKV(), keyWaiters: make(map[string]*waiters)}
+		inst = &instance{
+			kv:         store.NewKV(),
+			keyWaiters: make(map[string]*waiters),
+			leases:     store.NewLeases(),
+		}
 		s.instances[string(name)] = inst
 	}
 	return inst
