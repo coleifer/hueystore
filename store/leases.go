@@ -35,10 +35,16 @@ func (ls *Leases) Add(value []byte, priority float64, deadline int64) uint64 {
 	return id
 }
 
+// Take removes a lease by ID and returns it.
+func (ls *Leases) Take(id uint64) (Lease, bool) {
+	lease, ok := ls.lookup[id]
+	delete(ls.lookup, id)
+	return lease, ok
+}
+
 // Ack removes the lease with the given ID and reports whether it existed.
 func (ls *Leases) Ack(id uint64) bool {
-	_, ok := ls.lookup[id]
-	delete(ls.lookup, id)
+	_, ok := ls.Take(id)
 	return ok
 }
 

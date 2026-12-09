@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -129,5 +130,30 @@ func (s *Server) cmdAck(ctx context.Context, w *bufio.Writer, args [][]byte) {
 		return
 	}
 	inst := s.lookup(args[1])
-	resp.WriteBool(w, inst.leases.Ack(uint64(id)))
+	uid := uint64(id)
+	if inst.leases.Ack(uid) {
+		resp.WriteBool(w, true)
+		return
+	}
+	for idx, l := range inst.dlq {
+		if l.ID == uid {
+			inst.dlq = slices.Delete(inst.dlq, idx, idx+1)
+			resp.WriteBool(w, true)
+			return
+		}
+	}
+	resp.WriteBool(w, false)
+}
+
+func (s *Server) cmdDlq(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	id, ok := readInt(w, args[2], 1)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	lease, ok := inst.leases.Take(uint64(id))
+	if ok {
+		inst.dlq = append(inst.dlq, lease)
+	}
+	resp.WriteBool(w, ok)
 }

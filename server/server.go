@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,7 @@ type instance struct {
 	schedule     store.Schedule
 	kv           *store.KV
 	leases       *store.Leases
+	dlq          []store.Lease
 	queueWaiters waiters
 	keyWaiters   map[string]*waiters
 }
@@ -79,6 +81,7 @@ var commands = map[string]command{
 	"BLEASE":   {fn: (*Server).cmdBlease, min: 2, max: 3, blocking: true},
 	"LEASE":    {fn: (*Server).cmdLease, min: 3, writes: true},
 	"ACK":      {fn: (*Server).cmdAck, min: 3, writes: true},
+	"DLQ":      {fn: (*Server).cmdDlq, min: 3, writes: true},
 	"SADD":     {fn: (*Server).cmdSadd, min: 4, writes: true},
 	"SREAD":    {fn: (*Server).cmdSread, min: 3, writes: true},
 	"SLEN":     {fn: (*Server).cmdSlen, min: 2},
@@ -217,10 +220,19 @@ func (s *Server) Close() error {
 func (s *Server) sweepExpired() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	expireTime := time.Now().UnixMilli()
 	for q, inst := range s.instances {
 		n := inst.kv.Sweep()
 		if n > 0 {
 			s.logger.Debug("flushed expired", "expired", n, "queue", q)
+		}
+		if s.logErr == nil {
+			for _, lease := range inst.leases.Expired(expireTime) {
+				if err := s.persist([][]byte{[]byte("DLQ"), []byte(q), []byte(strconv.FormatUint(lease.ID, 10))}); err != nil {
+					break
+				}
+				inst.dlq = append(inst.dlq, lease)
+			}
 		}
 	}
 }

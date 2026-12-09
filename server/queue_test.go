@@ -118,3 +118,28 @@ func TestBleaseWake(t *testing.T) {
 		t.Fatalf("BLEASE took %v, should have woken after ENQ", d)
 	}
 }
+
+func dlqLen(s *Server, name string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.lookup([]byte(name)).dlq)
+}
+
+func TestDlq(t *testing.T) {
+	s := newServer(t)
+	s.leaseTimeout = 20 * time.Millisecond
+	a := connect(t, s)
+	a.do(t, "+OK\r\n", "ENQ", "q1", "1", "v1")
+	a.do(t, "*2\r\n:1\r\n$2\r\nv1\r\n", "BLEASE", "q1", "1000")
+
+	time.Sleep(30 * time.Millisecond)
+	s.sweepExpired()
+	if n := dlqLen(s, "q1"); n != 1 {
+		t.Fatalf("dlq has %d tasks, want 1", n)
+	}
+
+	a.do(t, ":1\r\n", "ACK", "q1", "1")
+	if n := dlqLen(s, "q1"); n != 0 {
+		t.Fatalf("dlq has %d tasks, want 0", n)
+	}
+}
