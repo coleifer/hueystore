@@ -29,7 +29,7 @@ func (s *Schedule) Len() int {
 func (s *Schedule) PopDue(now int64) [][]byte {
 	var result [][]byte
 	for len(s.h.entries) > 0 && s.h.entries[0].key <= now {
-		v, _ := s.h.pop()
+		_, v, _ := s.h.pop()
 		result = append(result, v)
 	}
 	return result

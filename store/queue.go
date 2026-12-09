@@ -16,7 +16,14 @@ func (q *Queue) Push(value []byte, priority float64) {
 // Pop removes and returns the next value. It returns false if the queue
 // is empty.
 func (q *Queue) Pop() ([]byte, bool) {
-	return q.h.pop()
+	v, _, ok := q.PopWithPriority()
+	return v, ok
+}
+
+// PopWithPriority removes and returns the next value along with its priority.
+func (q *Queue) PopWithPriority() ([]byte, float64, bool) {
+	priority, v, ok := q.h.pop()
+	return v, -priority, ok
 }
 
 // Peek returns up to n values in pop order without removing them. If

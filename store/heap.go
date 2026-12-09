@@ -27,12 +27,13 @@ func (kh *keyedHeap[K]) push(key K, value []byte) {
 	heap.Push(&kh.entries, &entry[K]{key: key, value: value, seq: kh.seq})
 }
 
-func (kh *keyedHeap[K]) pop() ([]byte, bool) {
+func (kh *keyedHeap[K]) pop() (K, []byte, bool) {
+	var zero K
 	if len(kh.entries) == 0 {
-		return nil, false
+		return zero, nil, false
 	}
 	it := heap.Pop(&kh.entries).(*entry[K])
-	return it.value, true
+	return it.key, it.value, true
 }
 
 func (kh *keyedHeap[K]) flush() {
