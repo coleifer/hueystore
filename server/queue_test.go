@@ -185,5 +185,7 @@ func TestDlqCommands(t *testing.T) {
 		{[]string{"DLQREQUEUE", "q1", "1"}, ":1\r\n"},
 		{[]string{"DLQLEN", "q1"}, ":1\r\n"},
 		{[]string{"QLEN", "q1"}, ":1\r\n"},
+		{[]string{"FLUSHALL", "q1"}, "+OK\r\n"},
+		{[]string{"DLQLEN", "q1"}, ":0\r\n"},
 	})
 }
