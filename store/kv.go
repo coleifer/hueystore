@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"maps"
+	"slices"
 	"time"
 )
 
@@ -148,7 +150,7 @@ func (kv *KV) Sweep() int {
 	return n
 }
 
-// Entries returns each live kv pair with its deadline.
+// Entries returns each live kv pair with its deadline, sorted by key.
 func (kv *KV) Entries() []KVEntry {
 	now := kv.now().UnixMilli()
 	out := make([]KVEntry, 0, len(kv.data))
@@ -157,6 +159,9 @@ func (kv *KV) Entries() []KVEntry {
 			out = append(out, KVEntry{Key: k, Value: it.value, Deadline: it.deadline})
 		}
 	}
+	slices.SortFunc(out, func(a, b KVEntry) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
 	return out
 }
 

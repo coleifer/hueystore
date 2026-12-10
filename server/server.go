@@ -157,15 +157,7 @@ func New(cfg Config) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) replay(path string) error {
-	cmds, dropped, err := aof.ReadAll(path)
-	if err != nil {
-		return err
-	}
-	if dropped > 0 {
-		s.logger.Warn("truncated partial command at end of log", "bytes", dropped)
-	}
-
+func (s *Server) apply(cmds [][][]byte) error {
 	discard := bufio.NewWriter(io.Discard)
 	for i, args := range cmds {
 		cmd, err := parse(args)
@@ -176,6 +168,20 @@ func (s *Server) replay(path string) error {
 			return fmt.Errorf("replay: command %d: %w", i+1, err)
 		}
 		cmd.fn(s, context.Background(), discard, args)
+	}
+	return nil
+}
+
+func (s *Server) replay(path string) error {
+	cmds, dropped, err := aof.ReadAll(path)
+	if err != nil {
+		return err
+	}
+	if dropped > 0 {
+		s.logger.Warn("truncated partial command at end of log", "bytes", dropped)
+	}
+	if err := s.apply(cmds); err != nil {
+		return err
 	}
 	s.logger.Info("replayed log", "commands", len(cmds))
 	return nil

@@ -1,9 +1,7 @@
 package store
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 )
@@ -176,9 +174,6 @@ func TestKVEntries(t *testing.T) {
 	clock.advance(time.Second)
 
 	entries := kv.Entries()
-	slices.SortFunc(entries, func(a, b KVEntry) int {
-		return cmp.Compare(a.Key, b.Key)
-	})
 	var got []string
 	for _, e := range entries {
 		got = append(got, fmt.Sprintf("%s=%s@%d", e.Key, e.Value, e.Deadline))
