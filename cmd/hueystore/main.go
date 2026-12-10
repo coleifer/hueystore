@@ -28,7 +28,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println(version())
+		fmt.Println(versionString())
 		return
 	}
 
@@ -75,15 +75,20 @@ func main() {
 		srv.Close()
 	}()
 
-	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", p, "version", version())
+	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", p, "version", versionString())
 	if err := srv.Serve(ln); err != nil {
 		logger.Error("server stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
+var version string
+
 // version reports module version.
-func version() string {
+func versionString() string {
+	if version != "" {
+		return version
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		return info.Main.Version
 	}
