@@ -159,6 +159,43 @@ func TestReadAllCorrupt(t *testing.T) {
 	}
 }
 
+func TestRewrite(t *testing.T) {
+	path := tempPath(t)
+	l, err := Open(path, FsyncEverySecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"), cmd("ENQ", "q1", "1", "v2"), cmd("DEQ", "q1"))
+	before, err := l.Size()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	os.WriteFile(path+".tmp", []byte("garbage"), 0o644)
+	if err := l.Rewrite([][][]byte{cmd("ENQ", "q1", "1", "v2")}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := l.Size()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after >= before {
+		t.Fatalf("Size() = %d after rewrite, want less than %d", after, before)
+	}
+
+	appendCmds(t, l, cmd("DEQ", "q1"))
+	closeLog(t, l)
+
+	got, _, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommands(t, got, [][][]byte{cmd("ENQ", "q1", "1", "v2"), cmd("DEQ", "q1")})
+	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("temp file not removed: %v", err)
+	}
+}
+
 func TestParsePolicy(t *testing.T) {
 	tests := []struct {
 		in      string

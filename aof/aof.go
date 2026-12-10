@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -29,13 +30,16 @@ var policyNames = [...]string{
 }
 
 type Log struct {
-	f         *os.File
-	w         *bufio.Writer
+	path      string
 	done      chan struct{}
 	wg        sync.WaitGroup
 	policy    FsyncPolicy
 	closeOnce sync.Once
 	closeErr  error
+
+	mu sync.Mutex
+	f  *os.File
+	w  *bufio.Writer
 }
 
 func Open(path string, policy FsyncPolicy) (*Log, error) {
@@ -43,7 +47,7 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Log{f: f, w: bufio.NewWriter(f), policy: policy, done: make(chan struct{})}
+	l := &Log{path: path, f: f, w: bufio.NewWriter(f), policy: policy, done: make(chan struct{})}
 	if policy != FsyncEverySecond {
 		return l, nil
 	}
@@ -53,7 +57,9 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 		for {
 			select {
 			case <-t.C:
+				l.mu.Lock()
 				l.f.Sync()
+				l.mu.Unlock()
 			case <-l.done:
 				return
 			}
@@ -63,6 +69,8 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 }
 
 func (l *Log) Append(args [][]byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	resp.WriteBulks(l.w, args)
 	if err := l.w.Flush(); err != nil {
 		return err
@@ -77,6 +85,8 @@ func (l *Log) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.done)
 		l.wg.Wait()
+		l.mu.Lock()
+		defer l.mu.Unlock()
 		err := l.w.Flush()
 		if err == nil {
 			err = l.f.Sync()
@@ -84,6 +94,78 @@ func (l *Log) Close() error {
 		l.closeErr = errors.Join(err, l.f.Close())
 	})
 	return l.closeErr
+}
+
+// Size returns the log's current size in bytes.
+func (l *Log) Size() (int64, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fi, err := l.f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return fi.Size(), nil
+}
+
+// writeFile writes cmds to path and syncs it.
+func writeFile(path string, cmds [][][]byte) (err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(path)
+		}
+	}()
+	w := bufio.NewWriter(f)
+	for _, cmd := range cmds {
+		resp.WriteBulks(w, cmd)
+	}
+	if err = w.Flush(); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func (l *Log) syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+func (l *Log) Rewrite(cmds [][][]byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	tmp := l.path + ".tmp"
+	if err := writeFile(tmp, cmds); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, l.path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := l.syncDir(filepath.Dir(l.path)); err != nil {
+		return err
+	}
+	if err := l.w.Flush(); err != nil {
+		return err
+	}
+	l.f.Close()
+	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	l.f = f
+	l.w = bufio.NewWriter(f)
+	return nil
 }
 
 func ReadAll(path string) (cmds [][][]byte, dropped int64, err error) {
