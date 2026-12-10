@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -40,4 +41,13 @@ func readTimeout(w *bufio.Writer, args [][]byte, i int) (<-chan time.Time, func(
 	}
 	t := time.NewTimer(time.Duration(ms) * time.Millisecond)
 	return t.C, func() { t.Stop() }, true
+}
+
+func readFloat(w *bufio.Writer, arg []byte) (float64, bool) {
+	f, err := strconv.ParseFloat(string(arg), 64)
+	if err != nil || math.IsNaN(f) {
+		resp.WriteError(w, fmt.Sprintf("invalid float %q", arg))
+		return 0, false
+	}
+	return f, true
 }

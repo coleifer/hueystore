@@ -3,19 +3,17 @@ package server
 import (
 	"bufio"
 	"context"
-	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/coleifer/hueystore/resp"
+	"github.com/coleifer/hueystore/store"
 )
 
 func (s *Server) cmdEnq(ctx context.Context, w *bufio.Writer, args [][]byte) {
-	priority, err := strconv.ParseFloat(string(args[2]), 64)
-	if err != nil || math.IsNaN(priority) {
-		resp.WriteError(w, fmt.Sprintf("invalid priority %q", args[2]))
+	priority, ok := readFloat(w, args[2])
+	if !ok {
 		return
 	}
 	inst := s.lookup(args[1])
@@ -212,5 +210,52 @@ func (s *Server) cmdDlqrequeue(ctx context.Context, w *bufio.Writer, args [][]by
 func (s *Server) cmdDlqflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	inst.dlq = nil
+	resp.WriteSimple(w, "OK")
+}
+
+func readLease(w *bufio.Writer, args [][]byte) (store.Lease, bool) {
+	id, ok := readInt(w, args[2], 1)
+	if !ok {
+		return store.Lease{}, false
+	}
+	priority, ok := readFloat(w, args[4])
+	if !ok {
+		return store.Lease{}, false
+	}
+	deadline, ok := readOptional(w, args, 5)
+	if !ok {
+		return store.Lease{}, false
+	}
+	lease := store.Lease{ID: uint64(id), Value: args[3], Priority: priority, Deadline: deadline}
+	return lease, true
+}
+
+func (s *Server) cmdDlqadd(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	lease, ok := readLease(w, args)
+	if !ok {
+		return
+	}
+	inst.dlq = append(inst.dlq, lease)
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdLeaseadd(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	lease, ok := readLease(w, args)
+	if !ok {
+		return
+	}
+	id := inst.leases.Restore(lease)
+	resp.WriteInt(w, int64(id))
+}
+
+func (s *Server) cmdSetleaseid(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	id, ok := readInt(w, args[2], 0)
+	if !ok {
+		return
+	}
+	inst.leases.SetID(uint64(id))
 	resp.WriteSimple(w, "OK")
 }

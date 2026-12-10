@@ -69,6 +69,21 @@ func (ls *Leases) Len() int {
 	return len(ls.lookup)
 }
 
+// SetID sets the nextID value.
+func (ls *Leases) SetID(id uint64) {
+	ls.nextID = id
+}
+
+// Restore a Lease with its original ID.
+func (ls *Leases) Restore(l Lease) uint64 {
+	ls.lookup[l.ID] = l
+	ls.deadlines.Add([]byte(strconv.FormatUint(l.ID, 10)), l.Deadline)
+	if l.ID > ls.nextID {
+		ls.nextID = l.ID
+	}
+	return l.ID
+}
+
 // Flush clears all leases.
 func (ls *Leases) Flush() {
 	ls.lookup = make(map[uint64]Lease)

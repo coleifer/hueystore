@@ -150,3 +150,16 @@ func TestWritesDisabled(t *testing.T) {
 	c.do(t, disabled, "PUT", "q1", "k", "v")
 	c.do(t, ":1\r\n", "QLEN", "q1")
 }
+
+func TestLeaseManagement(t *testing.T) {
+	s := newServer(t)
+	runScriptOn(t, s, []step{
+		{[]string{"LEASEADD", "q1", "7", "v", "0", "2000000000000"}, ":7\r\n"},
+		{[]string{"ACK", "q1", "7"}, ":1\r\n"},
+		{[]string{"DLQADD", "q1", "3", "v", "0"}, "+OK\r\n"},
+		{[]string{"DLQLEN", "q1"}, ":1\r\n"},
+		{[]string{"SETLEASEID", "q1", "10"}, "+OK\r\n"},
+		{[]string{"ENQ", "q1", "0", "v1"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "10"}, "*2\r\n:11\r\n$2\r\nv1\r\n"},
+	})
+}
