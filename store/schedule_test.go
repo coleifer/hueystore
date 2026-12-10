@@ -44,3 +44,18 @@ func TestSchedulePeek(t *testing.T) {
 	checkPeek(t, &s, 0, "a", "d", "c", "b")
 	checkLen(t, &s, 4)
 }
+
+func TestScheduleEntries(t *testing.T) {
+	var s Schedule
+	s.Add([]byte("a"), 30)
+	s.Add([]byte("b"), 10)
+	s.Add([]byte("c"), 20)
+	s.Add([]byte("d"), 10)
+
+	var got []string
+	for _, e := range s.Entries() {
+		got = append(got, fmt.Sprintf("%s:%d", e.Value, e.Timestamp))
+	}
+	checkStrings(t, "Entries()", got, []string{"b:10", "d:10", "c:20", "a:30"})
+	checkLen(t, &s, 4)
+}

@@ -154,7 +154,7 @@ func TestWritesDisabled(t *testing.T) {
 func TestLeaseManagement(t *testing.T) {
 	s := newServer(t)
 	runScriptOn(t, s, []step{
-		{[]string{"LEASEADD", "q1", "7", "v", "0", "2000000000000"}, ":7\r\n"},
+		{[]string{"LEASEADD", "q1", "7", "v", "0", "9000000000000"}, ":7\r\n"},
 		{[]string{"ACK", "q1", "7"}, ":1\r\n"},
 		{[]string{"DLQADD", "q1", "3", "v", "0"}, "+OK\r\n"},
 		{[]string{"DLQLEN", "q1"}, ":1\r\n"},

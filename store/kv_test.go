@@ -1,6 +1,9 @@
 package store
 
 import (
+	"cmp"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -161,4 +164,37 @@ func TestSweep(t *testing.T) {
 	clock.advance(time.Hour)
 	assertEqual(t, kv.Sweep(), 2) // b and c
 	assertEqual(t, len(kv.data), 0)
+}
+
+func TestKVEntries(t *testing.T) {
+	clock := &fakeClock{t: time.UnixMilli(1000)}
+	kv := NewKV()
+	kv.now = clock.now
+	kv.Put("live", []byte("v"), 5000)
+	kv.Put("dead", []byte("d"), 1500)
+	kv.Put("forever", []byte("f"), 0)
+	clock.advance(time.Second)
+
+	entries := kv.Entries()
+	slices.SortFunc(entries, func(a, b KVEntry) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
+	var got []string
+	for _, e := range entries {
+		got = append(got, fmt.Sprintf("%s=%s@%d", e.Key, e.Value, e.Deadline))
+	}
+	checkStrings(t, "Entries()", got, []string{"forever=f@0", "live=v@5000"})
+}
+
+func TestKVCountersCopy(t *testing.T) {
+	kv := NewKV()
+	kv.Incr("c", 3)
+	m := kv.Counters()
+	assertEqual(t, m["c"], 3)
+	assertEqual(t, len(m), 1)
+
+	m["c"] = 100
+	m["x"] = 1
+	assertEqual(t, kv.Incr("c", 0), 3)
+	assertEqual(t, len(kv.Counters()), 1)
 }

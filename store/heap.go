@@ -69,15 +69,24 @@ func (h *entryHeap[K]) Pop() any {
 }
 
 func (h entryHeap[K]) peek(n int) [][]byte {
-	cp := slices.Clone(h)
-	sort.Sort(cp)
-	if n <= 0 || n > len(cp) {
-		n = len(cp)
+	es := h.sortedEntries()
+	if n <= 0 || n > len(es) {
+		n = len(es)
 	}
 
 	result := make([][]byte, 0, n)
-	for _, it := range cp[:n] {
-		result = append(result, it.value)
+	for _, e := range es[:n] {
+		result = append(result, e.value)
+	}
+	return result
+}
+
+func (h entryHeap[K]) sortedEntries() []entry[K] {
+	cp := slices.Clone(h)
+	sort.Sort(cp)
+	result := make([]entry[K], 0, len(cp))
+	for _, e := range cp {
+		result = append(result, *e)
 	}
 	return result
 }

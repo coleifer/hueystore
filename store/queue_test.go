@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -92,4 +93,19 @@ func TestFlush(t *testing.T) {
 	q.Push([]byte("b"), 1)
 	q.Flush()
 	checkLen(t, &q, 0)
+}
+
+func TestQueueEntries(t *testing.T) {
+	var q Queue
+	q.Push([]byte("a"), 1)
+	q.Push([]byte("b"), 5)
+	q.Push([]byte("c"), 1)
+	q.Push([]byte("d"), -2)
+
+	var got []string
+	for _, e := range q.Entries() {
+		got = append(got, fmt.Sprintf("%s:%g", e.Value, e.Priority))
+	}
+	checkStrings(t, "Entries()", got, []string{"b:5", "a:1", "c:1", "d:-2"})
+	checkLen(t, &q, 4)
 }

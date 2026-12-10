@@ -56,3 +56,10 @@ func checkPeek(t *testing.T, p peeker, n int, expected ...string) {
 	t.Helper()
 	checkValues(t, fmt.Sprintf("Peek(%d)", n), p.Peek(n), expected)
 }
+
+func checkStrings(t *testing.T, label string, got, expected []string) {
+	t.Helper()
+	if !slices.Equal(got, expected) {
+		t.Fatalf("%s = %q, want %q", label, got, expected)
+	}
+}

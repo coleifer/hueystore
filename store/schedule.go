@@ -7,6 +7,12 @@ type Schedule struct {
 	h keyedHeap[int64]
 }
 
+// ScheduleEntry is a scheduled value and timestamp.
+type ScheduleEntry struct {
+	Value     []byte
+	Timestamp int64
+}
+
 // Add schedules value at timestamp. The schedule keeps value, so the
 // caller must not modify it afterward.
 func (s *Schedule) Add(value []byte, timestamp int64) {
@@ -38,4 +44,14 @@ func (s *Schedule) PopDue(now int64) [][]byte {
 // Flush removes every value.
 func (s *Schedule) Flush() {
 	s.h.flush()
+}
+
+// Entries returns each value with its timestamp, in order.
+func (s *Schedule) Entries() []ScheduleEntry {
+	entries := s.h.entries.sortedEntries()
+	ses := make([]ScheduleEntry, 0, len(entries))
+	for _, e := range entries {
+		ses = append(ses, ScheduleEntry{Value: e.value, Timestamp: e.key})
+	}
+	return ses
 }

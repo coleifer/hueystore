@@ -7,6 +7,12 @@ type Queue struct {
 	h keyedHeap[float64]
 }
 
+// QueueEntry is a queued value and priority.
+type QueueEntry struct {
+	Value    []byte
+	Priority float64
+}
+
 // Push adds value to the queue. The queue keeps value, so the caller must
 // not modify it afterward.
 func (q *Queue) Push(value []byte, priority float64) {
@@ -30,6 +36,16 @@ func (q *Queue) PopWithPriority() ([]byte, float64, bool) {
 // n <= 0, it returns all of them.
 func (q *Queue) Peek(n int) [][]byte {
 	return q.h.entries.peek(n)
+}
+
+// Entries returns each value with its priority, in order.
+func (q *Queue) Entries() []QueueEntry {
+	entries := q.h.entries.sortedEntries()
+	qes := make([]QueueEntry, 0, len(entries))
+	for _, e := range entries {
+		qes = append(qes, QueueEntry{Value: e.value, Priority: -e.key})
+	}
+	return qes
 }
 
 // Len returns the number of values in the queue.

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"time"
 )
 
@@ -20,6 +21,13 @@ type KV struct {
 	counters map[string]int64
 	expiries Schedule
 	now      func() time.Time
+}
+
+// KVEntry is a live k/v pair with its deadline.
+type KVEntry struct {
+	Key      string
+	Value    []byte
+	Deadline int64 // Unix milliseconds
 }
 
 // NewKV returns an empty KV.
@@ -119,12 +127,10 @@ func (kv *KV) FlushCounters() {
 
 // Items returns a copy of every live key and value.
 func (kv *KV) Items() map[string][]byte {
-	now := kv.now().UnixMilli()
-	out := make(map[string][]byte, len(kv.data))
-	for k, it := range kv.data {
-		if !it.expired(now) {
-			out[k] = it.value
-		}
+	entries := kv.Entries()
+	out := make(map[string][]byte, len(entries))
+	for _, e := range entries {
+		out[e.Key] = e.Value
 	}
 	return out
 }
@@ -140,4 +146,21 @@ func (kv *KV) Sweep() int {
 		}
 	}
 	return n
+}
+
+// Entries returns each live kv pair with its deadline.
+func (kv *KV) Entries() []KVEntry {
+	now := kv.now().UnixMilli()
+	out := make([]KVEntry, 0, len(kv.data))
+	for k, it := range kv.data {
+		if !it.expired(now) {
+			out = append(out, KVEntry{Key: k, Value: it.value, Deadline: it.deadline})
+		}
+	}
+	return out
+}
+
+// Counters returns a copy of the kv's counters.
+func (kv *KV) Counters() map[string]int64 {
+	return maps.Clone(kv.counters)
 }

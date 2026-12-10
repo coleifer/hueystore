@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -82,6 +84,23 @@ func (ls *Leases) Restore(l Lease) uint64 {
 		ls.nextID = l.ID
 	}
 	return l.ID
+}
+
+// All returns a sorted copy of the Leases.
+func (ls *Leases) All() []Lease {
+	leases := make([]Lease, 0, len(ls.lookup))
+	for _, lease := range ls.lookup {
+		leases = append(leases, lease)
+	}
+	slices.SortFunc(leases, func(a, b Lease) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return leases
+}
+
+// NextID returns the value of the next ID.
+func (ls *Leases) NextID() uint64 {
+	return ls.nextID
 }
 
 // Flush clears all leases.

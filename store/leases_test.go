@@ -24,6 +24,11 @@ func TestLeases(t *testing.T) {
 	assertEqual(t, ls.Ack(1), false)
 	assertEqual(t, ls.Len(), 3)
 
+	all := ls.All()
+	if got := leaseIds(all); !slices.Equal(got, []uint64{2, 3, 4}) {
+		t.Fatalf("All() IDs = %v, want [2 3 4]", all)
+	}
+
 	exp := ls.Expired(20)
 	assertEqual(t, len(exp), 0)
 	assertEqual(t, ls.Len(), 3)
@@ -60,4 +65,20 @@ func TestLeaseRestore(t *testing.T) {
 	assertEqual(t, string(exp[1].Value), "v7")
 	assertEqual(t, exp[1].Priority, 2.)
 	assertEqual(t, ls.Ack(8), true)
+}
+
+func TestLeaseAll(t *testing.T) {
+	ls := NewLeases()
+	ls.Restore(Lease{ID: 5, Value: []byte("v5"), Deadline: 100})
+	assertEqual(t, ls.Add([]byte("v6"), 0, 100), 6)
+	ls.Restore(Lease{ID: 2, Value: []byte("v2"), Deadline: 100})
+	assertEqual(t, ls.NextID(), 6)
+
+	if got := leaseIds(ls.All()); !slices.Equal(got, []uint64{2, 5, 6}) {
+		t.Fatalf("All() IDs = %v, want [2 5 6]", got)
+	}
+	ls.Ack(5)
+	if got := leaseIds(ls.All()); !slices.Equal(got, []uint64{2, 6}) {
+		t.Fatalf("All() IDs = %v, want [2 6]", got)
+	}
 }
