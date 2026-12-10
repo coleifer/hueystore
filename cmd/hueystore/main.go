@@ -21,7 +21,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:6377", "listen address")
 	dir := flag.String("dir", "data", "data directory")
 	policy := flag.String("fsync", "everysec", "fsync policy (always, everysec, never)")
-	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "default lease timeout (in seconds)")
+	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "how long a worker may hold a task before it is dead-lettered (e.g. 5m)")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
@@ -40,6 +40,10 @@ func main() {
 	p, err := aof.ParsePolicy(*policy)
 	if err != nil {
 		logger.Error("invalid policy", "err", err)
+		os.Exit(1)
+	}
+	if *leaseTimeout <= 0 {
+		logger.Error("leasetimeout must be positive", "leasetimeout", *leaseTimeout)
 		os.Exit(1)
 	}
 
