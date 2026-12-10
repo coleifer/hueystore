@@ -51,3 +51,46 @@ func (s *Server) snapshot() [][][]byte {
 	}
 	return cmds
 }
+
+// compact rewrites the log as a snapshot of the current state. Caller must
+// hold s.mu.
+func (s *Server) compact() error {
+	if s.log == nil {
+		return nil
+	}
+	if s.logErr != nil {
+		s.logger.Warn("compact: cannot compact, writes disabled", "err", s.logErr)
+		return s.logErr
+	}
+	if err := s.log.Rewrite(s.snapshot()); err != nil {
+		s.logger.Error("compact: compaction failed", "err", err)
+		return err
+	}
+	size, err := s.log.Size()
+	if err != nil {
+		return err
+	}
+	s.baseSize = size
+	return nil
+}
+
+func (s *Server) maybeCompact() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.log == nil {
+		return false, nil
+	}
+	size, err := s.log.Size()
+	if err != nil {
+		return false, err
+	}
+	if size < s.compactMinSize || size < 2*s.baseSize {
+		return false, nil
+	}
+	if err = s.compact(); err != nil {
+		s.baseSize = size
+		return false, err
+	}
+	return true, nil
+}

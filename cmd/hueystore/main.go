@@ -22,6 +22,7 @@ func main() {
 	dir := flag.String("dir", "data", "data directory")
 	policy := flag.String("fsync", "everysec", "fsync policy (always, everysec, never)")
 	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "how long a worker may hold a task before it is dead-lettered (e.g. 5m)")
+	compactMinSize := flag.Int64("compactmin", 16, "minimum aof size before compaction, in MB")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
@@ -51,10 +52,11 @@ func main() {
 	defer stop()
 
 	srv, err := server.New(server.Config{
-		Logger:       logger,
-		Dir:          *dir,
-		Fsync:        p,
-		LeaseTimeout: *leaseTimeout,
+		Logger:         logger,
+		Dir:            *dir,
+		Fsync:          p,
+		LeaseTimeout:   *leaseTimeout,
+		CompactMinSize: *compactMinSize * (1 << 20),
 	})
 	if err != nil {
 		logger.Error("server configuration failed", "err", err)

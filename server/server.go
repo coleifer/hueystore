@@ -29,20 +29,23 @@ const (
 
 // Config stores server settings.
 type Config struct {
-	Logger       *slog.Logger    // nil means slog.Default()
-	Dir          string          // empty to disable persistence
-	Fsync        aof.FsyncPolicy // zero value is aof.FsyncEverySecond
-	LeaseTimeout time.Duration   // lease timeout, >= longest task, 0=5mins.
+	Logger         *slog.Logger    // nil means slog.Default()
+	Dir            string          // empty to disable persistence
+	Fsync          aof.FsyncPolicy // zero value is aof.FsyncEverySecond
+	LeaseTimeout   time.Duration   // lease timeout, >= longest task, 0=5mins.
+	CompactMinSize int64           // minimum aof size before compaction.
 }
 
 // Server for hueystore protocol, based on RESP2.
 type Server struct {
-	logger       *slog.Logger
-	leaseTimeout time.Duration
-	sweepDone    chan struct{}
-	sweepWg      sync.WaitGroup
-	closeOnce    sync.Once
-	closeErr     error
+	logger         *slog.Logger
+	leaseTimeout   time.Duration
+	sweepDone      chan struct{}
+	sweepWg        sync.WaitGroup
+	closeOnce      sync.Once
+	closeErr       error
+	baseSize       int64
+	compactMinSize int64
 
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
@@ -110,6 +113,7 @@ var commands = map[string]command{
 	"CDEL":       {fn: (*Server).cmdCdel, min: 3, writes: true},
 	"CFLUSH":     {fn: (*Server).cmdCflush, min: 2, writes: true},
 	"FLUSHALL":   {fn: (*Server).cmdFlushall, min: 2, writes: true},
+	"COMPACT":    {fn: (*Server).cmdCompact, min: 1},
 }
 
 // New returns a Server configured by cfg.
@@ -122,11 +126,17 @@ func New(cfg Config) (*Server, error) {
 	if leaseTimeout == 0 {
 		leaseTimeout = 5 * time.Minute
 	}
+	compactMinSize := cfg.CompactMinSize
+	if compactMinSize == 0 {
+		compactMinSize = 16 * (1 << 20)
+	}
+
 	s := &Server{
-		logger:       logger,
-		leaseTimeout: leaseTimeout,
-		instances:    make(map[string]*instance),
-		sweepDone:    make(chan struct{}),
+		logger:         logger,
+		leaseTimeout:   leaseTimeout,
+		compactMinSize: compactMinSize,
+		instances:      make(map[string]*instance),
+		sweepDone:      make(chan struct{}),
 	}
 	if cfg.Dir != "" {
 		if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
@@ -149,6 +159,7 @@ func New(cfg Config) (*Server, error) {
 			select {
 			case <-t.C:
 				s.sweepExpired()
+				s.maybeCompact()
 			case <-s.sweepDone:
 				return
 			}
@@ -365,5 +376,28 @@ func (s *Server) cmdFlushall(ctx context.Context, w *bufio.Writer, args [][]byte
 	inst.kv.FlushCounters()
 	inst.leases.Flush()
 	inst.dlq = nil
+	resp.WriteSimple(w, "OK")
+}
+
+func (s *Server) cmdCompact(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	if s.log == nil {
+		resp.WriteError(w, "compaction not supported on in-memory store")
+		return
+	}
+	before, err := s.log.Size()
+	if err != nil {
+		resp.WriteError(w, "could not determine log size")
+		return
+	}
+	if err := s.compact(); err != nil {
+		resp.WriteError(w, fmt.Sprintf("error compacting: %v", err))
+		return
+	}
+	after, err := s.log.Size()
+	if err != nil {
+		resp.WriteError(w, "could not determine compacted log size")
+		return
+	}
+	s.logger.Info("compacted log", "before", before, "after", after)
 	resp.WriteSimple(w, "OK")
 }
