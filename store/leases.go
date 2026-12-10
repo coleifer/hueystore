@@ -59,11 +59,32 @@ func (ls *Leases) Expired(now int64) []Lease {
 			panic(fmt.Sprintf("received invalid lease id: %v", id))
 		}
 		if l, ok := ls.lookup[id]; ok {
-			leases = append(leases, l)
-			delete(ls.lookup, id)
+			if l.Deadline < now {
+				leases = append(leases, l)
+				delete(ls.lookup, id)
+			}
 		}
 	}
 	return leases
+}
+
+// Has reports whether the given lease is outstanding.
+func (ls *Leases) Has(id uint64) bool {
+	_, ok := ls.lookup[id]
+	return ok
+}
+
+// Touch updates the Lease's deadline and adds a new schedule entry, returning
+// false if the lease was not found.
+func (ls *Leases) Touch(id uint64, deadline int64) bool {
+	l, ok := ls.lookup[id]
+	if !ok {
+		return false
+	}
+	l.Deadline = deadline
+	ls.lookup[id] = l
+	ls.deadlines.Add([]byte(strconv.FormatUint(id, 10)), l.Deadline)
+	return true
 }
 
 // Len returns the number of outstanding leases.

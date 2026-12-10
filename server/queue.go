@@ -259,3 +259,38 @@ func (s *Server) cmdSetleaseid(ctx context.Context, w *bufio.Writer, args [][]by
 	inst.leases.SetID(uint64(id))
 	resp.WriteSimple(w, "OK")
 }
+
+func (s *Server) cmdTouch(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	id, ok := readInt(w, args[2], 1)
+	if !ok {
+		return
+	}
+	ms, ok := readInt(w, args[3], 1)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	if !inst.leases.Has(uint64(id)) {
+		resp.WriteBool(w, false)
+		return
+	}
+	deadline := time.Now().Add(time.Duration(ms) * time.Millisecond).UnixMilli()
+	if err := s.persist([][]byte{[]byte("TOUCHAT"), args[1], args[2], fmtInt(deadline)}); err != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
+	resp.WriteBool(w, inst.leases.Touch(uint64(id), deadline))
+}
+
+func (s *Server) cmdTouchat(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	id, ok := readInt(w, args[2], 1)
+	if !ok {
+		return
+	}
+	deadline, ok := readInt(w, args[3], 1)
+	if !ok {
+		return
+	}
+	inst := s.lookup(args[1])
+	resp.WriteBool(w, inst.leases.Touch(uint64(id), deadline))
+}

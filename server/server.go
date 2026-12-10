@@ -92,6 +92,8 @@ var commands = map[string]command{
 	"DLQADD":     {fn: (*Server).cmdDlqadd, min: 5, writes: true},
 	"LEASEADD":   {fn: (*Server).cmdLeaseadd, min: 6, writes: true},
 	"SETLEASEID": {fn: (*Server).cmdSetleaseid, min: 3, writes: true},
+	"TOUCH":      {fn: (*Server).cmdTouch, min: 4},
+	"TOUCHAT":    {fn: (*Server).cmdTouchat, min: 4, writes: true},
 	"SADD":       {fn: (*Server).cmdSadd, min: 4, writes: true},
 	"SREAD":      {fn: (*Server).cmdSread, min: 3, writes: true},
 	"SLEN":       {fn: (*Server).cmdSlen, min: 2},

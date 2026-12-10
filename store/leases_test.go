@@ -82,3 +82,17 @@ func TestLeaseAll(t *testing.T) {
 		t.Fatalf("All() IDs = %v, want [2 6]", got)
 	}
 }
+
+func TestTouch(t *testing.T) {
+	ls := NewLeases()
+	id := ls.Add([]byte("v"), 0, 100)
+	assertEqual(t, ls.Touch(id, 200), true)
+
+	assertEqual(t, len(ls.Expired(150)), 0)
+	assertEqual(t, ls.Has(id), true)
+	if got := leaseIds(ls.Expired(250)); !slices.Equal(got, []uint64{id}) {
+		t.Fatalf("Expired(250) IDs = %v, want [%d]", got, id)
+	}
+	assertEqual(t, ls.Touch(id, 300), false)
+	assertEqual(t, ls.Has(id), false)
+}

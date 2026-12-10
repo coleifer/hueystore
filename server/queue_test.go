@@ -202,3 +202,29 @@ func TestDlqCommands(t *testing.T) {
 		{[]string{"DLQLEN", "q1"}, ":0\r\n"},
 	})
 }
+
+func TestTouchCommand(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "100", "50"}, "*2\r\n:1\r\n$1\r\nv\r\n"},
+		{[]string{"TOUCH", "q1", "1", "60000"}, ":1\r\n"},
+		{[]string{"TOUCH", "q1", "9", "60000"}, ":0\r\n"},
+	})
+	time.Sleep(80 * time.Millisecond) // past the original 50ms
+	s.sweepExpired()
+	if n := dlqLen(s, "q1"); n != 0 {
+		t.Fatalf("touched lease was dead-lettered at its old deadline")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s2 := newServerAt(t, dir) // the touch survives replay
+	s2.sweepExpired()
+	runScriptOn(t, s2, []step{
+		{[]string{"DLQLEN", "q1"}, ":0\r\n"},
+		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
+	})
+}
