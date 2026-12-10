@@ -210,6 +210,7 @@ func TestTouchCommand(t *testing.T) {
 		{[]string{"ENQ", "q1", "0", "v"}, "+OK\r\n"},
 		{[]string{"BLEASE", "q1", "100", "50"}, "*2\r\n:1\r\n$1\r\nv\r\n"},
 		{[]string{"TOUCH", "q1", "1", "60000"}, ":1\r\n"},
+		{[]string{"TOUCH", "q1", "1", "0"}, ":1\r\n"},
 		{[]string{"TOUCH", "q1", "9", "60000"}, ":0\r\n"},
 	})
 	time.Sleep(80 * time.Millisecond) // past the original 50ms
