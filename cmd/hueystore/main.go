@@ -82,9 +82,11 @@ func main() {
 	}
 }
 
+// version is set at build time with -ldflags "-X main.version=v1.2.3".
 var version string
 
-// version reports module version.
+// versionString reports the version set at build time, falling back to the
+// module version from the build info.
 func versionString() string {
 	if version != "" {
 		return version

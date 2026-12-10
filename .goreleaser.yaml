@@ -3,7 +3,8 @@ builds:
   - main: ./cmd/hueystore
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
-    ldflags: [-s -w]
+    ldflags:
+      - -s -w -X main.version={{.Tag}}
     goos: [linux, darwin]
     goarch: [amd64, arm64]
 archives:
