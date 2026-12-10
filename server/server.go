@@ -71,38 +71,42 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"PING":     {fn: (*Server).cmdPing, min: 1},
-	"ENQ":      {fn: (*Server).cmdEnq, min: 4, writes: true},
-	"DEQ":      {fn: (*Server).cmdDeq, min: 2, writes: true},
-	"BDEQ":     {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true}, // writes through the DEQ command.
-	"QLEN":     {fn: (*Server).cmdQlen, min: 2},
-	"QITEMS":   {fn: (*Server).cmdQitems, min: 2, max: 3},
-	"QFLUSH":   {fn: (*Server).cmdQflush, min: 2, writes: true},
-	"BLEASE":   {fn: (*Server).cmdBlease, min: 2, max: 3, blocking: true},
-	"LEASE":    {fn: (*Server).cmdLease, min: 3, writes: true},
-	"ACK":      {fn: (*Server).cmdAck, min: 3, writes: true},
-	"DLQ":      {fn: (*Server).cmdDlq, min: 3, writes: true},
-	"SADD":     {fn: (*Server).cmdSadd, min: 4, writes: true},
-	"SREAD":    {fn: (*Server).cmdSread, min: 3, writes: true},
-	"SLEN":     {fn: (*Server).cmdSlen, min: 2},
-	"SITEMS":   {fn: (*Server).cmdSitems, min: 2, max: 3},
-	"SFLUSH":   {fn: (*Server).cmdSflush, min: 2, writes: true},
-	"PUT":      {fn: (*Server).cmdPut, min: 4, max: 5},
-	"PEEK":     {fn: (*Server).cmdPeek, min: 3},
-	"POP":      {fn: (*Server).cmdPop, min: 3, writes: true},
-	"WAIT":     {fn: (*Server).cmdWait, min: 3, max: 4, blocking: true},
-	"DEL":      {fn: (*Server).cmdDel, min: 3, writes: true},
-	"HAS":      {fn: (*Server).cmdHas, min: 3},
-	"PUTNX":    {fn: (*Server).cmdPutnx, min: 4, max: 5},
-	"PUTAT":    {fn: (*Server).cmdPutat, min: 5, writes: true},
-	"MPEEK":    {fn: (*Server).cmdMpeek, min: 3, max: -1},
-	"RLEN":     {fn: (*Server).cmdRlen, min: 2},
-	"RITEMS":   {fn: (*Server).cmdRitems, min: 2},
-	"RFLUSH":   {fn: (*Server).cmdRflush, min: 2, writes: true},
-	"INCR":     {fn: (*Server).cmdIncr, min: 4, writes: true},
-	"CDEL":     {fn: (*Server).cmdCdel, min: 3, writes: true},
-	"CFLUSH":   {fn: (*Server).cmdCflush, min: 2, writes: true},
-	"FLUSHALL": {fn: (*Server).cmdFlushall, min: 2, writes: true},
+	"PING":       {fn: (*Server).cmdPing, min: 1},
+	"ENQ":        {fn: (*Server).cmdEnq, min: 4, writes: true},
+	"DEQ":        {fn: (*Server).cmdDeq, min: 2, writes: true},
+	"BDEQ":       {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true}, // writes through the DEQ command.
+	"QLEN":       {fn: (*Server).cmdQlen, min: 2},
+	"QITEMS":     {fn: (*Server).cmdQitems, min: 2, max: 3},
+	"QFLUSH":     {fn: (*Server).cmdQflush, min: 2, writes: true},
+	"BLEASE":     {fn: (*Server).cmdBlease, min: 2, max: 3, blocking: true},
+	"LEASE":      {fn: (*Server).cmdLease, min: 3, writes: true},
+	"ACK":        {fn: (*Server).cmdAck, min: 3, writes: true},
+	"DLQ":        {fn: (*Server).cmdDlq, min: 3, writes: true},
+	"DLQLEN":     {fn: (*Server).cmdDlqlen, min: 2},
+	"DLQITEMS":   {fn: (*Server).cmdDlqitems, min: 2, max: 3},
+	"DLQREQUEUE": {fn: (*Server).cmdDlqrequeue, min: 2, max: 3, writes: true},
+	"DLQFLUSH":   {fn: (*Server).cmdDlqflush, min: 2, writes: true},
+	"SADD":       {fn: (*Server).cmdSadd, min: 4, writes: true},
+	"SREAD":      {fn: (*Server).cmdSread, min: 3, writes: true},
+	"SLEN":       {fn: (*Server).cmdSlen, min: 2},
+	"SITEMS":     {fn: (*Server).cmdSitems, min: 2, max: 3},
+	"SFLUSH":     {fn: (*Server).cmdSflush, min: 2, writes: true},
+	"PUT":        {fn: (*Server).cmdPut, min: 4, max: 5},
+	"PEEK":       {fn: (*Server).cmdPeek, min: 3},
+	"POP":        {fn: (*Server).cmdPop, min: 3, writes: true},
+	"WAIT":       {fn: (*Server).cmdWait, min: 3, max: 4, blocking: true},
+	"DEL":        {fn: (*Server).cmdDel, min: 3, writes: true},
+	"HAS":        {fn: (*Server).cmdHas, min: 3},
+	"PUTNX":      {fn: (*Server).cmdPutnx, min: 4, max: 5},
+	"PUTAT":      {fn: (*Server).cmdPutat, min: 5, writes: true},
+	"MPEEK":      {fn: (*Server).cmdMpeek, min: 3, max: -1},
+	"RLEN":       {fn: (*Server).cmdRlen, min: 2},
+	"RITEMS":     {fn: (*Server).cmdRitems, min: 2},
+	"RFLUSH":     {fn: (*Server).cmdRflush, min: 2, writes: true},
+	"INCR":       {fn: (*Server).cmdIncr, min: 4, writes: true},
+	"CDEL":       {fn: (*Server).cmdCdel, min: 3, writes: true},
+	"CFLUSH":     {fn: (*Server).cmdCflush, min: 2, writes: true},
+	"FLUSHALL":   {fn: (*Server).cmdFlushall, min: 2, writes: true},
 }
 
 // New returns a Server configured by cfg.
@@ -346,5 +350,7 @@ func (s *Server) cmdFlushall(ctx context.Context, w *bufio.Writer, args [][]byte
 	inst.schedule.Flush()
 	inst.kv.Flush()
 	inst.kv.FlushCounters()
+	inst.leases.Flush()
+	inst.dlq = nil
 	resp.WriteSimple(w, "OK")
 }

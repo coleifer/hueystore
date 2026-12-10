@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 	"time"
+
+	"github.com/coleifer/hueystore/store"
 )
 
 func TestQueueScript(t *testing.T) {
@@ -168,4 +170,20 @@ func TestDlqRestart(t *testing.T) {
 	if n := dlqLen(s2, "q1"); n != 0 {
 		t.Fatalf("dlq after restart has %d tasks, want 0", n)
 	}
+}
+
+func TestDlqCommands(t *testing.T) {
+	s := newServer(t)
+	inst := s.lookup([]byte("q1"))
+	inst.dlq = append(inst.dlq,
+		store.Lease{ID: 1, Value: []byte("d1"), Priority: 5},
+		store.Lease{ID: 2, Value: []byte("d2"), Priority: 5})
+
+	runScriptOn(t, s, []step{
+		{[]string{"DLQLEN", "q1"}, ":2\r\n"},
+		{[]string{"DLQITEMS", "q1", "1"}, "*1\r\n$2\r\nd1\r\n"},
+		{[]string{"DLQREQUEUE", "q1", "1"}, ":1\r\n"},
+		{[]string{"DLQLEN", "q1"}, ":1\r\n"},
+		{[]string{"QLEN", "q1"}, ":1\r\n"},
+	})
 }

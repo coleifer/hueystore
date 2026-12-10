@@ -157,3 +157,48 @@ func (s *Server) cmdDlq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	}
 	resp.WriteBool(w, ok)
 }
+
+func (s *Server) cmdDlqlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	resp.WriteInt(w, int64(len(inst.dlq)))
+}
+
+func (s *Server) cmdDlqitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	n, ok := readLimit(w, args, 2)
+	if !ok {
+		return
+	}
+
+	inst := s.lookup(args[1])
+	if n == 0 || n > len(inst.dlq) {
+		n = len(inst.dlq)
+	}
+	items := make([][]byte, 0, n)
+	for _, lease := range inst.dlq[:n] {
+		items = append(items, lease.Value)
+	}
+	resp.WriteBulks(w, items)
+}
+
+func (s *Server) cmdDlqrequeue(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	n, ok := readLimit(w, args, 2)
+	if !ok {
+		return
+	}
+
+	inst := s.lookup(args[1])
+	if n == 0 || n > len(inst.dlq) {
+		n = len(inst.dlq)
+	}
+	for _, lease := range inst.dlq[:n] {
+		inst.pushAndWake(lease.Value, lease.Priority)
+	}
+	inst.dlq = slices.Delete(inst.dlq, 0, n)
+	resp.WriteInt(w, int64(n))
+}
+
+func (s *Server) cmdDlqflush(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	inst.dlq = nil
+	resp.WriteSimple(w, "OK")
+}

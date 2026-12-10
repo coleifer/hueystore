@@ -68,3 +68,9 @@ func (ls *Leases) Expired(now int64) []Lease {
 func (ls *Leases) Len() int {
 	return len(ls.lookup)
 }
+
+// Flush clears all leases.
+func (ls *Leases) Flush() {
+	ls.lookup = make(map[uint64]Lease)
+	ls.deadlines.Flush()
+}
