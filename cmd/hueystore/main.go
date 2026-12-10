@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	"time"
 
 	"github.com/coleifer/hueystore/aof"
 	"github.com/coleifer/hueystore/server"
@@ -20,6 +21,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:6377", "listen address")
 	dir := flag.String("dir", "data", "data directory")
 	policy := flag.String("fsync", "everysec", "fsync policy (always, everysec, never)")
+	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "default lease timeout (in seconds)")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
@@ -45,9 +47,10 @@ func main() {
 	defer stop()
 
 	srv, err := server.New(server.Config{
-		Logger: logger,
-		Dir:    *dir,
-		Fsync:  p,
+		Logger:       logger,
+		Dir:          *dir,
+		Fsync:        p,
+		LeaseTimeout: *leaseTimeout,
 	})
 	if err != nil {
 		logger.Error("server configuration failed", "err", err)

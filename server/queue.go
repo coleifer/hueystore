@@ -79,12 +79,24 @@ func (s *Server) cmdQflush(ctx context.Context, w *bufio.Writer, args [][]byte) 
 }
 
 func (s *Server) cmdBlease(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	lease, ok := readOptional(w, args, 3)
+	if !ok {
+		return
+	}
+	leaseTimeout := s.leaseTimeout
+	if lease > 0 {
+		leaseTimeout = time.Duration(lease) * time.Millisecond
+	}
+
 	s.blockingTake(ctx, w, args, func(inst *instance) bool {
 		if inst.queue.Len() == 0 {
 			return false
 		}
-		deadline := time.Now().Add(s.leaseTimeout).UnixMilli()
-		cmd := [][]byte{[]byte("LEASE"), args[1], []byte(strconv.FormatInt(deadline, 10))}
+		deadline := time.Now().Add(leaseTimeout).UnixMilli()
+		cmd := [][]byte{
+			[]byte("LEASE"),
+			args[1],
+			[]byte(strconv.FormatInt(deadline, 10))}
 		if err := s.persist(cmd); err != nil {
 			resp.WriteError(w, writesDisabled)
 			return true

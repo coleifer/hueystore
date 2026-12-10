@@ -107,6 +107,19 @@ func TestBlease(t *testing.T) {
 	})
 }
 
+func TestBleaseLeaseArg(t *testing.T) {
+	s := newServer(t)
+	runScriptOn(t, s, []step{
+		{[]string{"ENQ", "q1", "0", "v"}, "+OK\r\n"},
+		{[]string{"BLEASE", "q1", "100", "20"}, "*2\r\n:1\r\n$1\r\nv\r\n"},
+	})
+	time.Sleep(30 * time.Millisecond)
+	s.sweepExpired()
+	if n := dlqLen(s, "q1"); n != 1 {
+		t.Fatalf("dlq has %d tasks, want 1", n)
+	}
+}
+
 func TestBleaseWake(t *testing.T) {
 	s := newServer(t)
 	a, b := connect(t, s), connect(t, s)

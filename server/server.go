@@ -32,7 +32,7 @@ type Config struct {
 	Logger       *slog.Logger    // nil means slog.Default()
 	Dir          string          // empty to disable persistence
 	Fsync        aof.FsyncPolicy // zero value is aof.FsyncEverySecond
-	LeaseTimeout time.Duration   // lease timeout, >= longest task
+	LeaseTimeout time.Duration   // lease timeout, >= longest task, 0=5mins.
 }
 
 // Server for hueystore protocol, based on RESP2.
@@ -78,7 +78,7 @@ var commands = map[string]command{
 	"QLEN":       {fn: (*Server).cmdQlen, min: 2},
 	"QITEMS":     {fn: (*Server).cmdQitems, min: 2, max: 3},
 	"QFLUSH":     {fn: (*Server).cmdQflush, min: 2, writes: true},
-	"BLEASE":     {fn: (*Server).cmdBlease, min: 2, max: 3, blocking: true},
+	"BLEASE":     {fn: (*Server).cmdBlease, min: 2, max: 4, blocking: true},
 	"LEASE":      {fn: (*Server).cmdLease, min: 3, writes: true},
 	"ACK":        {fn: (*Server).cmdAck, min: 3, writes: true},
 	"DLQ":        {fn: (*Server).cmdDlq, min: 3, writes: true},
@@ -115,9 +115,13 @@ func New(cfg Config) (*Server, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	leaseTimeout := cfg.LeaseTimeout
+	if leaseTimeout == 0 {
+		leaseTimeout = 5 * time.Minute
+	}
 	s := &Server{
 		logger:       logger,
-		leaseTimeout: cfg.LeaseTimeout,
+		leaseTimeout: leaseTimeout,
 		instances:    make(map[string]*instance),
 		sweepDone:    make(chan struct{}),
 	}
