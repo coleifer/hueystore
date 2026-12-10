@@ -265,9 +265,12 @@ func (s *Server) cmdTouch(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	if !ok {
 		return
 	}
-	ms, ok := readInt(w, args[3], 1)
+	ms, ok := readInt(w, args[3], 0)
 	if !ok {
 		return
+	}
+	if ms == 0 {
+		ms = s.leaseTimeout.Milliseconds()
 	}
 	inst := s.lookup(args[1])
 	if !inst.leases.Has(uint64(id)) {
