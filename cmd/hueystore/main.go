@@ -19,11 +19,12 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:6377", "listen address")
-	dir := flag.String("dir", "data", "data directory")
-	policy := flag.String("fsync", "everysec", "fsync policy (always, everysec, never)")
+	dir := flag.String("dir", "data", "data directory, empty for in-memory only")
+	policy := flag.String("fsync", "everysec", "how often to fsync the log (always, everysec, never)")
 	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "how long a worker may hold a task before it is dead-lettered (e.g. 5m)")
 	compactMinSize := flag.Int64("compactmin", 16, "minimum aof size before compaction, in MB")
 	logDebug := flag.Bool("debug", false, "log debug messages")
+	memory := flag.Bool("memory", false, "run in-memory without aof log (same as dir=\"\")")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
 
@@ -46,6 +47,9 @@ func main() {
 	if *leaseTimeout <= 0 {
 		logger.Error("leasetimeout must be positive", "leasetimeout", *leaseTimeout)
 		os.Exit(1)
+	}
+	if *memory {
+		*dir = ""
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -75,7 +79,11 @@ func main() {
 		srv.Close()
 	}()
 
-	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", p, "version", versionString())
+	fsync := p.String()
+	if *dir == "" {
+		fsync = "disabled (memory)"
+	}
+	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", fsync, "version", versionString())
 	if err := srv.Serve(ln); err != nil {
 		logger.Error("server stopped", "err", err)
 		os.Exit(1)
