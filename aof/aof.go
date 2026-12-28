@@ -144,18 +144,16 @@ func (l *Log) syncDir(dir string) error {
 func (l *Log) Rewrite(cmds [][][]byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Fail as quickly as possible.
+	if err := l.w.Flush(); err != nil {
+		return err
+	}
 	tmp := l.path + ".tmp"
 	if err := writeFile(tmp, cmds); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, l.path); err != nil {
 		os.Remove(tmp)
-		return err
-	}
-	if err := l.syncDir(filepath.Dir(l.path)); err != nil {
-		return err
-	}
-	if err := l.w.Flush(); err != nil {
 		return err
 	}
 	l.f.Close()
@@ -165,6 +163,9 @@ func (l *Log) Rewrite(cmds [][][]byte) error {
 	}
 	l.f = f
 	l.w = bufio.NewWriter(f)
+	if err := l.syncDir(filepath.Dir(l.path)); err != nil {
+		return err
+	}
 	return nil
 }
 
