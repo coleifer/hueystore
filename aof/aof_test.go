@@ -196,6 +196,37 @@ func TestRewrite(t *testing.T) {
 	}
 }
 
+func TestRewriteDirSyncFails(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	path := tempPath(t)
+	l := openLog(t, path)
+	appendCmds(t, l, cmd("ENQ", "q1", "1", "v1"), cmd("ENQ", "q1", "1", "v2"), cmd("DEQ", "q1"))
+	snap := [][][]byte{cmd("ENQ", "q1", "1", "v2")}
+
+	// Without read permission on the directory the rename works, and opening
+	// the directory to sync it fails.
+	dir := filepath.Dir(path)
+	os.Chmod(dir, 0o300)
+	err := l.Rewrite(snap)
+	os.Chmod(dir, 0o700)
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("Rewrite() = %v, want permission error", err)
+	}
+
+	// The log refuses appends from here on.
+	if err := l.Append(cmd("DEQ", "q1")); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("Append() = %v, want the Rewrite error", err)
+	}
+	closeLog(t, l)
+	got, _, err := ReadAll(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommands(t, got, snap)
+}
+
 func TestParsePolicy(t *testing.T) {
 	tests := []struct {
 		in      string

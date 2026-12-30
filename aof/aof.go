@@ -37,9 +37,10 @@ type Log struct {
 	closeOnce sync.Once
 	closeErr  error
 
-	mu sync.Mutex
-	f  *os.File
-	w  *bufio.Writer
+	mu  sync.Mutex
+	f   *os.File
+	w   *bufio.Writer
+	err error // set when Rewrite fails after the rename
 }
 
 func Open(path string, policy FsyncPolicy) (*Log, error) {
@@ -71,6 +72,9 @@ func Open(path string, policy FsyncPolicy) (*Log, error) {
 func (l *Log) Append(args [][]byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.err != nil {
+		return l.err
+	}
 	resp.WriteBulks(l.w, args)
 	if err := l.w.Flush(); err != nil {
 		return err
@@ -107,11 +111,11 @@ func (l *Log) Size() (int64, error) {
 	return fi.Size(), nil
 }
 
-// writeFile writes cmds to path and syncs it.
-func writeFile(path string, cmds [][][]byte) (err error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+// writeFile writes cmds to path, syncs it, and returns the open file.
+func writeFile(path string, cmds [][][]byte) (_ *os.File, err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0o644)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() {
 		if err != nil {
@@ -124,15 +128,15 @@ func writeFile(path string, cmds [][][]byte) (err error) {
 		resp.WriteBulks(w, cmd)
 	}
 	if err = w.Flush(); err != nil {
-		return err
+		return nil, err
 	}
 	if err = f.Sync(); err != nil {
-		return err
+		return nil, err
 	}
-	return f.Close()
+	return f, nil
 }
 
-func (l *Log) syncDir(dir string) error {
+func syncDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
 		return err
@@ -141,32 +145,26 @@ func (l *Log) syncDir(dir string) error {
 	return d.Sync()
 }
 
+// Rewrite replaces the log with cmds. If it fails after the rename, Append
+// returns the error until a Rewrite succeeds.
 func (l *Log) Rewrite(cmds [][][]byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	// Fail as quickly as possible.
-	if err := l.w.Flush(); err != nil {
-		return err
-	}
 	tmp := l.path + ".tmp"
-	if err := writeFile(tmp, cmds); err != nil {
+	f, err := writeFile(tmp, cmds)
+	if err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, l.path); err != nil {
+		f.Close()
 		os.Remove(tmp)
 		return err
 	}
 	l.f.Close()
-	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
 	l.f = f
-	l.w = bufio.NewWriter(f)
-	if err := l.syncDir(filepath.Dir(l.path)); err != nil {
-		return err
-	}
-	return nil
+	l.w.Reset(f)
+	l.err = syncDir(filepath.Dir(l.path))
+	return l.err
 }
 
 func ReadAll(path string) (cmds [][][]byte, dropped int64, err error) {
