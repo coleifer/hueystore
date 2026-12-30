@@ -73,10 +73,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	closed := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
+		stop() // a second signal kills the process.
 		logger.Info("shutting down")
-		srv.Close()
+		closed <- srv.Close()
 	}()
 
 	fsync := p.String()
@@ -86,6 +88,12 @@ func main() {
 	logger.Info("listening", "addr", ln.Addr().String(), "dir", *dir, "fsync", fsync, "version", versionString())
 	if err := srv.Serve(ln); err != nil {
 		logger.Error("server stopped", "err", err)
+		os.Exit(1)
+	}
+	// Serve returns nil once Close has closed the listener. Wait for Close
+	// to finish with the log.
+	if err := <-closed; err != nil {
+		logger.Error("shutdown failed", "err", err)
 		os.Exit(1)
 	}
 }

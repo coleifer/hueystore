@@ -151,6 +151,25 @@ func TestWritesDisabled(t *testing.T) {
 	c.do(t, ":1\r\n", "QLEN", "q1")
 }
 
+func TestWriteAfterClose(t *testing.T) {
+	var logs bytes.Buffer
+	s, err := New(Config{Logger: slog.New(slog.NewTextHandler(&logs, nil)), Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, s)
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	c.do(t, "-ERR "+writesDisabled+"\r\n", "ENQ", "q1", "0", "v2")
+	c.do(t, ":1\r\n", "QLEN", "q1")
+	if bytes.Contains(logs.Bytes(), []byte("level=ERROR")) {
+		t.Fatalf("write after Close logged an error:\n%s", &logs)
+	}
+}
+
 func TestLeaseManagement(t *testing.T) {
 	s := newServer(t)
 	runScriptOn(t, s, []step{

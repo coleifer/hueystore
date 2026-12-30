@@ -27,6 +27,8 @@ const (
 	writesDisabled = "writes disabled: append to log failed"
 )
 
+var errClosed = errors.New("server closed")
+
 // Config stores server settings.
 type Config struct {
 	Logger         *slog.Logger    // nil means slog.Default()
@@ -228,7 +230,8 @@ func (s *Server) Serve(ln net.Listener) error {
 	}
 }
 
-// Close stops accepting new connections.
+// Close stops accepting new connections, closes the log and refuses further
+// writes.
 func (s *Server) Close() error {
 	s.closeOnce.Do(func() {
 		close(s.sweepDone)
@@ -241,6 +244,9 @@ func (s *Server) Close() error {
 		}
 		if s.log != nil {
 			aofErr = s.log.Close()
+			if s.logErr == nil {
+				s.logErr = errClosed // persist refuses without appending.
+			}
 		}
 		s.closeErr = errors.Join(lnErr, aofErr)
 	})
