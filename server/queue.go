@@ -140,19 +140,22 @@ func (s *Server) cmdAck(ctx context.Context, w *bufio.Writer, args [][]byte) {
 		return
 	}
 	inst := s.lookup(args[1])
-	uid := uint64(id)
-	if inst.leases.Ack(uid) {
-		resp.WriteBool(w, true)
-		return
+	ok = inst.leases.Ack(uint64(id))
+	if !ok {
+		_, ok = inst.takeDead(uint64(id))
 	}
+	resp.WriteBool(w, ok)
+}
+
+// takeDead removes a lease from the dead-letter queue and returns it.
+func (inst *instance) takeDead(id uint64) (store.Lease, bool) {
 	for idx, l := range inst.dlq {
-		if l.ID == uid {
+		if l.ID == id {
 			inst.dlq = slices.Delete(inst.dlq, idx, idx+1)
-			resp.WriteBool(w, true)
-			return
+			return l, true
 		}
 	}
-	resp.WriteBool(w, false)
+	return store.Lease{}, false
 }
 
 func (s *Server) cmdDlq(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -178,16 +181,26 @@ func (s *Server) cmdDlqitems(ctx context.Context, w *bufio.Writer, args [][]byte
 	if !ok {
 		return
 	}
+	withIDs, ok := readOptional(w, args, 3)
+	if !ok {
+		return
+	}
 
 	inst := s.lookup(args[1])
 	if n == 0 || n > len(inst.dlq) {
 		n = len(inst.dlq)
 	}
-	items := make([][]byte, 0, n)
-	for _, lease := range inst.dlq[:n] {
-		items = append(items, lease.Value)
+	size := n
+	if withIDs != 0 {
+		size = 2 * n
 	}
-	resp.WriteBulks(w, items)
+	resp.WriteArray(w, size)
+	for _, lease := range inst.dlq[:n] {
+		if withIDs != 0 {
+			resp.WriteInt(w, int64(lease.ID))
+		}
+		resp.WriteBulk(w, lease.Value)
+	}
 }
 
 func (s *Server) cmdDlqrequeue(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -197,6 +210,18 @@ func (s *Server) cmdDlqrequeue(ctx context.Context, w *bufio.Writer, args [][]by
 	}
 
 	inst := s.lookup(args[1])
+	if len(args) > 3 {
+		id, ok := readInt(w, args[3], 1)
+		if !ok {
+			return
+		}
+		lease, ok := inst.takeDead(uint64(id))
+		if ok {
+			inst.pushAndWake(lease.Value, lease.Priority)
+		}
+		resp.WriteBool(w, ok)
+		return
+	}
 	if n == 0 || n > len(inst.dlq) {
 		n = len(inst.dlq)
 	}

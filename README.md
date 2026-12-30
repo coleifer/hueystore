@@ -136,6 +136,13 @@ huey.storage.dlq_size()
 huey.storage.dlq_items()
 huey.storage.dlq_requeue()  # Requeue all, or pass a count.
 huey.storage.flush_dlq()
+
+# Requeue or discard a single task.
+for data, receipt in huey.storage.dlq_items(receipts=True):
+    if should_retry(data):
+        huey.storage.dlq_requeue(receipt=receipt)
+    else:
+        huey.storage.ack(receipt)
 ```
 
 Tasks still run at most once on their own, but a task in the dead-letter queue
@@ -198,11 +205,11 @@ uses microseconds since the epoch).
 | Leases | |
 |---|---|
 | `BLEASE name [timeout] [lease]` | dequeue into a lease, reply `[id, data]` |
-| `ACK name id` | acknowledge a lease |
+| `ACK name id` | acknowledge a lease, or discard a dead letter |
 | `TOUCH name id lease` | extend a lease to `lease` from now (0 for the default) |
 | `DLQLEN name` | dead-letter queue length |
-| `DLQITEMS name [limit]` | peek at dead letters |
-| `DLQREQUEUE name [count]` | move dead letters back to the queue |
+| `DLQITEMS name [limit] [ids]` | peek at dead letters, reply `[id, data, ...]` if `ids` is not 0 |
+| `DLQREQUEUE name [count] [id]` | move dead letters back to the queue, or only `id` if given |
 | `DLQFLUSH name` | empty the dead-letter queue |
 
 | Schedule | |

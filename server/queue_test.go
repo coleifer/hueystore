@@ -203,6 +203,31 @@ func TestDlqCommands(t *testing.T) {
 	})
 }
 
+func TestDlqByID(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	runScriptOn(t, s, []step{
+		{[]string{"DLQADD", "q1", "1", "d1", "5"}, "+OK\r\n"},
+		{[]string{"DLQADD", "q1", "2", "d2", "5"}, "+OK\r\n"},
+		{[]string{"DLQADD", "q1", "3", "d3", "5"}, "+OK\r\n"},
+		{[]string{"DLQITEMS", "q1", "2", "1"}, "*4\r\n:1\r\n$2\r\nd1\r\n:2\r\n$2\r\nd2\r\n"},
+		{[]string{"DLQITEMS", "q1", "2", "0"}, "*2\r\n$2\r\nd1\r\n$2\r\nd2\r\n"},
+		{[]string{"DLQREQUEUE", "q1", "0", "2"}, ":1\r\n"},
+		{[]string{"DLQREQUEUE", "q1", "0", "2"}, ":0\r\n"}, // no longer dead
+		{[]string{"DLQREQUEUE", "q1", "0", "0"}, "-ERR invalid \"0\" (must be >= 1)\r\n"},
+		{[]string{"ACK", "q1", "3"}, ":1\r\n"},
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s2 := newServerAt(t, dir) // the same task is requeued by replay
+	runScriptOn(t, s2, []step{
+		{[]string{"DLQITEMS", "q1", "0", "1"}, "*2\r\n:1\r\n$2\r\nd1\r\n"},
+		{[]string{"QITEMS", "q1"}, "*1\r\n$2\r\nd2\r\n"},
+	})
+}
+
 func TestTouchCommand(t *testing.T) {
 	dir := t.TempDir()
 	s := newServerAt(t, dir)
