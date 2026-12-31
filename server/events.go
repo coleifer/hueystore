@@ -9,8 +9,7 @@ import (
 
 func (s *Server) cmdEadd(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	var seq uint64
-	seq = inst.events.Append(args[2:]...)
+	seq := inst.events.Append(args[2:]...)
 	resp.WriteInt(w, int64(seq))
 }
 
