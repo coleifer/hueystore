@@ -23,6 +23,7 @@ func main() {
 	policy := flag.String("fsync", "everysec", "how often to fsync the log (always, everysec, never)")
 	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "how long a worker may hold a task before it is dead-lettered (e.g. 5m)")
 	compactMinSize := flag.Int64("compactmin", 16, "minimum aof size before compaction, in MB")
+	maxEvents := flag.Int("maxevents", 10000, "maximum number of events to retain in-memory")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	memory := flag.Bool("memory", false, "run in-memory without aof log (same as dir=\"\")")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -48,6 +49,10 @@ func main() {
 		logger.Error("leasetimeout must be positive", "leasetimeout", *leaseTimeout)
 		os.Exit(1)
 	}
+	if *maxEvents < 0 || *maxEvents > 1000000 {
+		logger.Error("maxevents must be between 0 and 1000000", "maxevents", *maxEvents)
+		os.Exit(1)
+	}
 	if *memory {
 		*dir = ""
 	}
@@ -61,6 +66,7 @@ func main() {
 		Fsync:          p,
 		LeaseTimeout:   *leaseTimeout,
 		CompactMinSize: *compactMinSize * (1 << 20),
+		MaxEvents:      *maxEvents,
 	})
 	if err != nil {
 		logger.Error("server configuration failed", "err", err)

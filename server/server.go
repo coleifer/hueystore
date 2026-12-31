@@ -36,6 +36,7 @@ type Config struct {
 	Fsync          aof.FsyncPolicy // zero value is aof.FsyncEverySecond
 	LeaseTimeout   time.Duration   // lease timeout, >= longest task, 0=5mins.
 	CompactMinSize int64           // minimum aof size before compaction.
+	MaxEvents      int             // maximum events to retain.
 }
 
 // Server for hueystore protocol, based on RESP2.
@@ -48,6 +49,7 @@ type Server struct {
 	closeErr       error
 	baseSize       int64
 	compactMinSize int64
+	maxEvents      int
 
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
@@ -61,6 +63,7 @@ type instance struct {
 	schedule     store.Schedule
 	kv           *store.KV
 	leases       *store.Leases
+	events       *store.Events
 	dlq          []store.Lease
 	queueWaiters waiters
 	keyWaiters   map[string]*waiters
@@ -118,6 +121,10 @@ var commands = map[string]command{
 	"INCR":       {fn: (*Server).cmdIncr, min: 4, writes: true},
 	"CDEL":       {fn: (*Server).cmdCdel, min: 3, writes: true},
 	"CFLUSH":     {fn: (*Server).cmdCflush, min: 2, writes: true},
+	"EADD":       {fn: (*Server).cmdEadd, min: 3, max: -1},
+	"EREAD":      {fn: (*Server).cmdEread, min: 3},
+	"ELEN":       {fn: (*Server).cmdElen, min: 2},
+	"EFLUSH":     {fn: (*Server).cmdEflush, min: 2},
 	"FLUSHALL":   {fn: (*Server).cmdFlushall, min: 2, writes: true},
 	"COMPACT":    {fn: (*Server).cmdCompact, min: 1},
 }
@@ -141,6 +148,7 @@ func New(cfg Config) (*Server, error) {
 		logger:         logger,
 		leaseTimeout:   leaseTimeout,
 		compactMinSize: compactMinSize,
+		maxEvents:      cfg.MaxEvents,
 		instances:      make(map[string]*instance),
 		sweepDone:      make(chan struct{}),
 	}
@@ -355,6 +363,7 @@ func (s *Server) lookup(name []byte) *instance {
 			kv:         store.NewKV(),
 			keyWaiters: make(map[string]*waiters),
 			leases:     store.NewLeases(),
+			events:     store.NewEvents(s.maxEvents),
 		}
 		s.instances[string(name)] = inst
 	}
@@ -385,6 +394,7 @@ func (s *Server) cmdFlushall(ctx context.Context, w *bufio.Writer, args [][]byte
 	inst.kv.Flush()
 	inst.kv.FlushCounters()
 	inst.leases.Flush()
+	inst.events.Flush()
 	inst.dlq = nil
 	resp.WriteSimple(w, "OK")
 }
