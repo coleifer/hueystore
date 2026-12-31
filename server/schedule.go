@@ -30,6 +30,19 @@ func (s *Server) cmdSread(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	resp.WriteBulks(w, inst.schedule.PopDue(ts))
 }
 
+func (s *Server) cmdSmove(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	ts, ok := readInt(w, args[2], 0)
+	if !ok {
+		return
+	}
+	entries := inst.schedule.PopDuePriority(ts)
+	for _, e := range entries {
+		inst.pushAndWake(e.Value, e.Priority)
+	}
+	resp.WriteInt(w, int64(len(entries)))
+}
+
 func (s *Server) cmdSlen(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	resp.WriteInt(w, int64(inst.schedule.Len()))

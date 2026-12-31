@@ -32,6 +32,7 @@ func TestCompact(t *testing.T) {
 	c.do(t, "+OK\r\n", "ENQ", "q1", "5", "keep")
 	c.do(t, "+OK\r\n", "PUT", "q1", "k", "v")
 	c.do(t, ":3\r\n", "INCR", "q1", "c", "3")
+	c.do(t, "+OK\r\n", "SADD", "q1", "10", "soon", "9")
 
 	before := logSize(t, dir)
 	c.do(t, "+OK\r\n", "COMPACT")
@@ -48,6 +49,12 @@ func TestCompact(t *testing.T) {
 	if got := joined(takeSnapshot(s2)); !slices.Equal(got, want) {
 		t.Fatalf("state after restart:\ngot %q\nwant %q", got, want)
 	}
+
+	// soon passes keep, queued at 5, only if its priority survived the
+	// compaction.
+	c2 := connect(t, s2)
+	c2.do(t, ":1\r\n", "SMOVE", "q1", "10")
+	c2.do(t, "*1\r\n$4\r\nsoon\r\n", "QITEMS", "q1", "1")
 }
 
 func TestCompactInMemory(t *testing.T) {

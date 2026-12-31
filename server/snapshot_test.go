@@ -79,5 +79,10 @@ func TestSnapshot(t *testing.T) {
 		{[]string{"HAS", "q1", "dead"}, ":0\r\n"},
 		{[]string{"INCR", "q1", "c2", "0"}, ":0\r\n"},
 		{[]string{"QLEN", "q2"}, ":1\r\n"},
+
+		// s2 passes the older priority 0 tasks only if its priority
+		// survived the snapshot.
+		{[]string{"SMOVE", "q1", "10"}, ":2\r\n"},
+		{[]string{"QITEMS", "q1", "1"}, "*1\r\n$2\r\ns2\r\n"},
 	})
 }

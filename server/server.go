@@ -98,6 +98,7 @@ var commands = map[string]command{
 	"TOUCHAT":    {fn: (*Server).cmdTouchat, min: 4, writes: true},
 	"SADD":       {fn: (*Server).cmdSadd, min: 4, max: 5, writes: true},
 	"SREAD":      {fn: (*Server).cmdSread, min: 3, writes: true},
+	"SMOVE":      {fn: (*Server).cmdSmove, min: 3, writes: true},
 	"SLEN":       {fn: (*Server).cmdSlen, min: 2},
 	"SITEMS":     {fn: (*Server).cmdSitems, min: 2, max: 3},
 	"SFLUSH":     {fn: (*Server).cmdSflush, min: 2, writes: true},
