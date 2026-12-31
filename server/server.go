@@ -64,6 +64,7 @@ type instance struct {
 	kv           *store.KV
 	leases       *store.Leases
 	events       *store.Events
+	marks        *store.KV
 	dlq          []store.Lease
 	queueWaiters waiters
 	keyWaiters   map[string]*waiters
@@ -125,6 +126,9 @@ var commands = map[string]command{
 	"EREAD":      {fn: (*Server).cmdEread, min: 3},
 	"ELEN":       {fn: (*Server).cmdElen, min: 2},
 	"EFLUSH":     {fn: (*Server).cmdEflush, min: 2},
+	"MARK":       {fn: (*Server).cmdMark, min: 4, max: 5},
+	"UNMARK":     {fn: (*Server).cmdUnmark, min: 3},
+	"MARKS":      {fn: (*Server).cmdMarks, min: 2},
 	"FLUSHALL":   {fn: (*Server).cmdFlushall, min: 2, writes: true},
 	"COMPACT":    {fn: (*Server).cmdCompact, min: 1},
 }
@@ -272,6 +276,10 @@ func (s *Server) sweepExpired() {
 		if n > 0 {
 			s.logger.Debug("flushed expired", "expired", n, "queue", q)
 		}
+		n = inst.marks.Sweep()
+		if n > 0 {
+			s.logger.Debug("flushed expired marks", "expired", n, "queue", q)
+		}
 		if s.logErr == nil {
 			for _, lease := range inst.leases.Expired(expireTime) {
 				if err := s.persist([][]byte{[]byte("DLQ"), []byte(q), []byte(strconv.FormatUint(lease.ID, 10))}); err != nil {
@@ -364,6 +372,7 @@ func (s *Server) lookup(name []byte) *instance {
 			keyWaiters: make(map[string]*waiters),
 			leases:     store.NewLeases(),
 			events:     store.NewEvents(s.maxEvents),
+			marks:      store.NewKV(),
 		}
 		s.instances[string(name)] = inst
 	}
@@ -395,6 +404,7 @@ func (s *Server) cmdFlushall(ctx context.Context, w *bufio.Writer, args [][]byte
 	inst.kv.FlushCounters()
 	inst.leases.Flush()
 	inst.events.Flush()
+	inst.marks.Flush()
 	inst.dlq = nil
 	resp.WriteSimple(w, "OK")
 }

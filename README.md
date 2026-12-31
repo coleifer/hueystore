@@ -42,6 +42,7 @@ hueystore -dir /var/lib/hueystore
 | `-fsync` | `everysec` | how often the log is synced: `always`, `everysec` or `never` |
 | `-leasetimeout` | `5m` | how long a worker may hold a task before it is dead-lettered |
 | `-compactmin` | `16` | log size, in MB, before automatic compaction |
+| `-maxevents` | `10000` | stats events held for each huey instance, 0 for none |
 | `-memory` | `false` | run in-memory with no append log |
 | `-debug` | `false` | log debug messages |
 | `-version` | | print the version and exit |
@@ -240,6 +241,20 @@ uses microseconds since the epoch).
 | `INCR name key amount` | add `amount`, reply the new value |
 | `CDEL name key` | remove a counter |
 | `CFLUSH name` | remove every counter |
+
+| Stats | |
+|---|---|
+| `EADD name data [data ...]` | add events, reply the number of the last one |
+| `EREAD name after` | events numbered above `after`, reply `[last, data, ...]` |
+| `ELEN name` | number of events held |
+| `EFLUSH name` | remove every event |
+| `MARK name key value [ttl]` | mark a task as running |
+| `UNMARK name key` | remove a mark, reply 1 or 0 |
+| `MARKS name` | every key and value |
+
+Events and marks are kept in memory only. They are never written to the log,
+and are gone after a restart. Once `-maxevents` are held, each new event
+replaces the oldest.
 
 | Server | |
 |---|---|
