@@ -150,7 +150,7 @@ func TestWritesDisabled(t *testing.T) {
 	c.do(t, ":1\r\n", "QLEN", "q1")
 	c.do(t, disabled, "PUT", "q1", "k", "v")
 	c.do(t, ":1\r\n", "QLEN", "q1")
-	c.do(t, disabled, "SMOVE", "q1", "10")
+	c.do(t, disabled, "SENQ", "q1", "10")
 	c.do(t, ":1\r\n", "SLEN", "q1")
 	c.do(t, ":1\r\n", "QLEN", "q1")
 }

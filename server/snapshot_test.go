@@ -82,7 +82,7 @@ func TestSnapshot(t *testing.T) {
 
 		// s2 passes the older priority 0 tasks only if its priority
 		// survived the snapshot.
-		{[]string{"SMOVE", "q1", "10"}, "*2\r\n$2\r\ns2\r\n$2\r\ns3\r\n"},
+		{[]string{"SENQ", "q1", "10"}, "*2\r\n$2\r\ns2\r\n$2\r\ns3\r\n"},
 		{[]string{"QITEMS", "q1", "1"}, "*1\r\n$2\r\ns2\r\n"},
 	})
 }
