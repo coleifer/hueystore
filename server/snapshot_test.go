@@ -40,7 +40,7 @@ func TestSnapshot(t *testing.T) {
 
 		// Schedule.
 		{[]string{"SADD", "q1", "20", "s1"}, "+OK\r\n"},
-		{[]string{"SADD", "q1", "10", "s2"}, "+OK\r\n"},
+		{[]string{"SADD", "q1", "10", "s2", "10"}, "+OK\r\n"},
 		{[]string{"SADD", "q1", "10", "s3"}, "+OK\r\n"},
 
 		// KV. No ttl, ttl, and expired.

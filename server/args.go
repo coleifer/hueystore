@@ -51,3 +51,10 @@ func readFloat(w *bufio.Writer, arg []byte) (float64, bool) {
 	}
 	return f, true
 }
+
+func readOptionalFloat(w *bufio.Writer, args [][]byte, i int) (float64, bool) {
+	if len(args) <= i {
+		return 0, true
+	}
+	return readFloat(w, args[i])
+}

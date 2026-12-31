@@ -29,7 +29,7 @@ func (s *Server) snapshot() [][][]byte {
 			cmds = append(cmds, [][]byte{[]byte("ENQ"), q, fmtFloat(e.Priority), e.Value})
 		}
 		for _, e := range inst.schedule.Entries() {
-			cmds = append(cmds, [][]byte{[]byte("SADD"), q, fmtInt(e.Timestamp), e.Value})
+			cmds = append(cmds, [][]byte{[]byte("SADD"), q, fmtInt(e.Timestamp), e.Value, fmtFloat(e.Priority)})
 		}
 		for _, e := range inst.kv.Entries() {
 			cmds = append(cmds, [][]byte{[]byte("PUTAT"), q, []byte(e.Key), e.Value, fmtInt(e.Deadline)})

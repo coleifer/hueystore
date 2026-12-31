@@ -13,7 +13,11 @@ func (s *Server) cmdSadd(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	if !ok {
 		return
 	}
-	inst.schedule.Add(args[3], ts, 0)
+	prio, ok := readOptionalFloat(w, args, 4)
+	if !ok {
+		return
+	}
+	inst.schedule.Add(args[3], ts, prio)
 	resp.WriteSimple(w, "OK")
 }
 
