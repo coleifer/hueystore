@@ -21,7 +21,7 @@ func (i item) expired(now int64) bool {
 type KV struct {
 	data     map[string]item
 	counters map[string]int64
-	expiries Schedule
+	expiries keyedHeap[int64, string]
 	now      func() time.Time
 }
 
@@ -47,7 +47,7 @@ func NewKV() *KV {
 func (kv *KV) Put(key string, value []byte, deadline int64) {
 	kv.data[key] = item{value: value, deadline: deadline}
 	if deadline > 0 {
-		kv.expiries.Add([]byte(key), deadline)
+		kv.expiries.push(deadline, key)
 	}
 }
 
@@ -119,7 +119,7 @@ func (kv *KV) DeleteCounter(key string) {
 // Flush removes every key. Counters are not affected.
 func (kv *KV) Flush() {
 	kv.data = make(map[string]item)
-	kv.expiries.Flush()
+	kv.expiries.flush()
 }
 
 // FlushCounters removes every counter.
@@ -141,9 +141,9 @@ func (kv *KV) Items() map[string][]byte {
 func (kv *KV) Sweep() int {
 	var n int
 	t := kv.now().UnixMilli()
-	for _, k := range kv.expiries.PopDue(t - 1) {
-		if it, ok := kv.data[string(k)]; ok && it.expired(t) {
-			delete(kv.data, string(k))
+	for _, k := range kv.expiries.popThrough(t - 1) {
+		if it, ok := kv.data[k]; ok && it.expired(t) {
+			delete(kv.data, k)
 			n++
 		}
 	}

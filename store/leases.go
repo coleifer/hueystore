@@ -2,9 +2,7 @@ package store
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
-	"strconv"
 )
 
 // Lease store values handed to a worker but not ack'd.
@@ -18,7 +16,7 @@ type Lease struct {
 // Leases tracks leased values until they are ack'd or expire.
 type Leases struct {
 	lookup    map[uint64]Lease
-	deadlines Schedule
+	deadlines keyedHeap[int64, uint64]
 	nextID    uint64
 }
 
@@ -33,7 +31,7 @@ func (ls *Leases) Add(value []byte, priority float64, deadline int64) uint64 {
 	id := ls.nextID
 	lease := Lease{ID: id, Value: value, Priority: priority, Deadline: deadline}
 	ls.lookup[id] = lease
-	ls.deadlines.Add([]byte(strconv.FormatUint(id, 10)), deadline)
+	ls.deadlines.push(deadline, id)
 	return id
 }
 
@@ -53,11 +51,7 @@ func (ls *Leases) Ack(id uint64) bool {
 // Expired removes and returns every lease whose deadline is before now.
 func (ls *Leases) Expired(now int64) []Lease {
 	leases := []Lease{}
-	for _, b := range ls.deadlines.PopDue(now - 1) {
-		id, err := strconv.ParseUint(string(b), 10, 64)
-		if err != nil {
-			panic(fmt.Sprintf("received invalid lease id: %v", id))
-		}
+	for _, id := range ls.deadlines.popThrough(now - 1) {
 		if l, ok := ls.lookup[id]; ok {
 			if l.Deadline < now {
 				leases = append(leases, l)
@@ -83,7 +77,7 @@ func (ls *Leases) Touch(id uint64, deadline int64) bool {
 	}
 	l.Deadline = deadline
 	ls.lookup[id] = l
-	ls.deadlines.Add([]byte(strconv.FormatUint(id, 10)), l.Deadline)
+	ls.deadlines.push(l.Deadline, id)
 	return true
 }
 
@@ -100,7 +94,7 @@ func (ls *Leases) SetID(id uint64) {
 // Restore a Lease with its original ID.
 func (ls *Leases) Restore(l Lease) uint64 {
 	ls.lookup[l.ID] = l
-	ls.deadlines.Add([]byte(strconv.FormatUint(l.ID, 10)), l.Deadline)
+	ls.deadlines.push(l.Deadline, l.ID)
 	if l.ID > ls.nextID {
 		ls.nextID = l.ID
 	}
@@ -127,5 +121,5 @@ func (ls *Leases) NextID() uint64 {
 // Flush clears all leases.
 func (ls *Leases) Flush() {
 	ls.lookup = make(map[uint64]Lease)
-	ls.deadlines.Flush()
+	ls.deadlines.flush()
 }

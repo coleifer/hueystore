@@ -33,12 +33,7 @@ func (s *Schedule) Len() int {
 // PopDue removes and returns every value scheduled at or before now,
 // soonest first.
 func (s *Schedule) PopDue(now int64) [][]byte {
-	var result [][]byte
-	for len(s.h.entries) > 0 && s.h.entries[0].key <= now {
-		_, v, _ := s.h.pop()
-		result = append(result, v)
-	}
-	return result
+	return s.h.popThrough(now)
 }
 
 // Flush removes every value.
