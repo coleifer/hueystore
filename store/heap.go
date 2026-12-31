@@ -7,59 +7,60 @@ import (
 	"sort"
 )
 
-type entry[K cmp.Ordered] struct {
+type entry[K cmp.Ordered, V any] struct {
 	key   K
 	seq   uint64
-	value []byte
+	value V
 }
 
-type entryHeap[K cmp.Ordered] []*entry[K]
+type entryHeap[K cmp.Ordered, V any] []*entry[K, V]
 
-var _ heap.Interface = (*entryHeap[int64])(nil)
+var _ heap.Interface = (*entryHeap[int64, any])(nil)
 
-type keyedHeap[K cmp.Ordered] struct {
-	entries entryHeap[K]
+type keyedHeap[K cmp.Ordered, V any] struct {
+	entries entryHeap[K, V]
 	seq     uint64
 }
 
-func (kh *keyedHeap[K]) push(key K, value []byte) {
+func (kh *keyedHeap[K, V]) push(key K, value V) {
 	kh.seq++
-	heap.Push(&kh.entries, &entry[K]{key: key, value: value, seq: kh.seq})
+	heap.Push(&kh.entries, &entry[K, V]{key: key, value: value, seq: kh.seq})
 }
 
-func (kh *keyedHeap[K]) pop() (K, []byte, bool) {
-	var zero K
+func (kh *keyedHeap[K, V]) pop() (K, V, bool) {
+	var zeroK K
+	var zeroV V
 	if len(kh.entries) == 0 {
-		return zero, nil, false
+		return zeroK, zeroV, false
 	}
-	it := heap.Pop(&kh.entries).(*entry[K])
+	it := heap.Pop(&kh.entries).(*entry[K, V])
 	return it.key, it.value, true
 }
 
-func (kh *keyedHeap[K]) flush() {
+func (kh *keyedHeap[K, V]) flush() {
 	kh.entries = nil
 }
 
-func (h entryHeap[K]) Len() int {
+func (h entryHeap[K, V]) Len() int {
 	return len(h)
 }
 
-func (h entryHeap[K]) Less(i, j int) bool {
+func (h entryHeap[K, V]) Less(i, j int) bool {
 	if h[i].key == h[j].key {
 		return h[i].seq < h[j].seq
 	}
 	return h[i].key < h[j].key
 }
 
-func (h entryHeap[K]) Swap(i, j int) {
+func (h entryHeap[K, V]) Swap(i, j int) {
 	h[i], h[j] = h[j], h[i]
 }
 
-func (h *entryHeap[K]) Push(x any) {
-	*h = append(*h, x.(*entry[K]))
+func (h *entryHeap[K, V]) Push(x any) {
+	*h = append(*h, x.(*entry[K, V]))
 }
 
-func (h *entryHeap[K]) Pop() any {
+func (h *entryHeap[K, V]) Pop() any {
 	old := *h
 	n := len(old)
 	it := old[n-1]
@@ -68,23 +69,23 @@ func (h *entryHeap[K]) Pop() any {
 	return it
 }
 
-func (h entryHeap[K]) peek(n int) [][]byte {
+func (h entryHeap[K, V]) peek(n int) []V {
 	es := h.sortedEntries()
 	if n <= 0 || n > len(es) {
 		n = len(es)
 	}
 
-	result := make([][]byte, 0, n)
+	result := make([]V, 0, n)
 	for _, e := range es[:n] {
 		result = append(result, e.value)
 	}
 	return result
 }
 
-func (h entryHeap[K]) sortedEntries() []entry[K] {
+func (h entryHeap[K, V]) sortedEntries() []entry[K, V] {
 	cp := slices.Clone(h)
 	sort.Sort(cp)
-	result := make([]entry[K], 0, len(cp))
+	result := make([]entry[K, V], 0, len(cp))
 	for _, e := range cp {
 		result = append(result, *e)
 	}

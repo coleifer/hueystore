@@ -4,7 +4,7 @@ package store
 // soonest first, and values with equal timestamps come out in the order
 // they were added. The zero value is an empty schedule.
 type Schedule struct {
-	h keyedHeap[int64]
+	h keyedHeap[int64, []byte]
 }
 
 // ScheduleEntry is a scheduled value and timestamp.

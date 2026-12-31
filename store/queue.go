@@ -4,7 +4,7 @@ package store
 // and equal priorities pop in the order they were pushed. The zero value
 // is an empty queue.
 type Queue struct {
-	h keyedHeap[float64]
+	h keyedHeap[float64, []byte]
 }
 
 // QueueEntry is a queued value and priority.
