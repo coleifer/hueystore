@@ -36,11 +36,24 @@ func (s *Server) cmdSmove(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	if !ok {
 		return
 	}
-	entries := inst.schedule.PopDuePriority(ts)
-	for _, e := range entries {
-		inst.pushAndWake(e.Value, e.Priority)
+
+	if !inst.schedule.AnyDue(ts) {
+		resp.WriteArray(w, 0)
+		return
 	}
-	resp.WriteInt(w, int64(len(entries)))
+
+	if s.persist(args) != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
+
+	entries := inst.schedule.PopDuePriority(ts)
+	values := make([][]byte, len(entries))
+	for i, e := range entries {
+		inst.pushAndWake(e.Value, e.Priority)
+		values[i] = e.Value
+	}
+	resp.WriteBulks(w, values)
 }
 
 func (s *Server) cmdSlen(ctx context.Context, w *bufio.Writer, args [][]byte) {

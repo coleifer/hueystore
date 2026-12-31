@@ -55,6 +55,11 @@ func (s *Schedule) PopDuePriority(now int64) []ScheduleEntry {
 	return s.h.popThrough(now)
 }
 
+// AnyDue reports whether there are any entries available at or before now.
+func (s *Schedule) AnyDue(now int64) bool {
+	return s.h.hasReady(now)
+}
+
 // Flush removes every value.
 func (s *Schedule) Flush() {
 	s.h.flush()

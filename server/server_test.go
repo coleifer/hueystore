@@ -138,6 +138,7 @@ func TestWritesDisabled(t *testing.T) {
 	s := newServerAt(t, t.TempDir())
 	c := connect(t, s)
 	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	c.do(t, "+OK\r\n", "SADD", "q1", "10", "s1")
 	s.mu.Lock()
 	s.log.Close()
 	s.mu.Unlock()
@@ -148,6 +149,9 @@ func TestWritesDisabled(t *testing.T) {
 	c.do(t, disabled, "BDEQ", "q1", "10")
 	c.do(t, ":1\r\n", "QLEN", "q1")
 	c.do(t, disabled, "PUT", "q1", "k", "v")
+	c.do(t, ":1\r\n", "QLEN", "q1")
+	c.do(t, disabled, "SMOVE", "q1", "10")
+	c.do(t, ":1\r\n", "SLEN", "q1")
 	c.do(t, ":1\r\n", "QLEN", "q1")
 }
 

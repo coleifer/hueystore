@@ -53,7 +53,7 @@ func TestCompact(t *testing.T) {
 	// soon passes keep, queued at 5, only if its priority survived the
 	// compaction.
 	c2 := connect(t, s2)
-	c2.do(t, ":1\r\n", "SMOVE", "q1", "10")
+	c2.do(t, "*1\r\n$4\r\nsoon\r\n", "SMOVE", "q1", "10")
 	c2.do(t, "*1\r\n$4\r\nsoon\r\n", "QITEMS", "q1", "1")
 }
 

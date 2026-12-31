@@ -72,7 +72,8 @@ type command struct {
 	fn       handler
 	min, max int
 	blocking bool
-	writes   bool
+	writes   bool // dispatch logs the command before handler runs. Replayed.
+	logs     bool // the handler logs the command itself. Replayed.
 }
 
 var commands = map[string]command{
@@ -98,7 +99,7 @@ var commands = map[string]command{
 	"TOUCHAT":    {fn: (*Server).cmdTouchat, min: 4, writes: true},
 	"SADD":       {fn: (*Server).cmdSadd, min: 4, max: 5, writes: true},
 	"SREAD":      {fn: (*Server).cmdSread, min: 3, writes: true},
-	"SMOVE":      {fn: (*Server).cmdSmove, min: 3, writes: true},
+	"SMOVE":      {fn: (*Server).cmdSmove, min: 3, logs: true},
 	"SLEN":       {fn: (*Server).cmdSlen, min: 2},
 	"SITEMS":     {fn: (*Server).cmdSitems, min: 2, max: 3},
 	"SFLUSH":     {fn: (*Server).cmdSflush, min: 2, writes: true},
@@ -177,7 +178,7 @@ func (s *Server) apply(cmds [][][]byte) error {
 	discard := bufio.NewWriter(io.Discard)
 	for i, args := range cmds {
 		cmd, err := parse(args)
-		if err == nil && !cmd.writes {
+		if err == nil && !(cmd.writes || cmd.logs) {
 			err = fmt.Errorf("%q does not modify data", args[0])
 		}
 		if err != nil {

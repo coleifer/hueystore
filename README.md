@@ -214,7 +214,8 @@ uses microseconds since the epoch).
 
 | Schedule | |
 |---|---|
-| `SADD name ts data` | schedule at timestamp `ts` |
+| `SADD name ts data [priority]` | schedule at timestamp `ts` |
+| `SMOVE name ts` | enqueue and return everything due by `ts` |
 | `SREAD name ts` | remove and return everything due by `ts` |
 | `SLEN name` | schedule length |
 | `SITEMS name [limit]` | peek, soonest first |

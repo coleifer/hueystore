@@ -41,9 +41,13 @@ func (kh *keyedHeap[K, V]) flush() {
 	kh.entries = nil
 }
 
+func (kh *keyedHeap[K, V]) hasReady(k K) bool {
+	return len(kh.entries) > 0 && kh.entries[0].key <= k
+}
+
 func (kh *keyedHeap[K, V]) popThrough(k K) []V {
 	var result []V
-	for len(kh.entries) > 0 && kh.entries[0].key <= k {
+	for kh.hasReady(k) {
 		_, v, _ := kh.pop()
 		result = append(result, v)
 	}
