@@ -310,7 +310,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	}
 
 	for {
-		args, err := resp.ReadCommand(c.r)
+		args, err := c.read()
 		if errors.Is(err, resp.ErrProtocol) {
 			logger.Warn("protocol error", "err", err)
 			resp.WriteError(c.w, err.Error())

@@ -5,6 +5,8 @@ import (
 	"context"
 	"net"
 	"time"
+
+	"github.com/coleifer/hueystore/resp"
 )
 
 type session struct {
@@ -12,6 +14,13 @@ type session struct {
 	r      *bufio.Reader
 	w      *bufio.Writer
 	authed bool
+}
+
+func (c *session) read() ([][]byte, error) {
+	if c.authed {
+		return resp.ReadCommand(c.r)
+	}
+	return resp.ReadCommandLimit(c.r, 10, 16<<10)
 }
 
 func (c *session) watch() (context.Context, func()) {

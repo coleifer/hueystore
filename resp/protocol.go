@@ -27,7 +27,11 @@ func unexpected(err error) error {
 }
 
 func readLine(r *bufio.Reader) (string, error) {
-	line, err := r.ReadString('\n')
+	b, err := r.ReadSlice('\n')
+	line := string(b)
+	if err == bufio.ErrBufferFull {
+		return "", fmt.Errorf("%w: line too long", ErrProtocol)
+	}
 	if err == io.EOF && line != "" {
 		return "", unexpected(err)
 	}
@@ -55,10 +59,10 @@ func readHeader(r *bufio.Reader, prefix byte, limit int) (int, error) {
 	return i, nil
 }
 
-// ReadCommand reads one command, an array of bulk strings, from r.
+// ReadCommandLimit reads one command, an array of bulk strings, from r.
 // It returns io.EOF if the client closed the connection between commands,
 // and io.ErrUnexpectedEOF if it closed partway through a command.
-func ReadCommand(r *bufio.Reader) ([][]byte, error) {
+func ReadCommandLimit(r *bufio.Reader, maxArgs, maxBulk int) ([][]byte, error) {
 	n, err := readHeader(r, '*', maxArgs)
 	if err != nil {
 		return nil, err
@@ -80,6 +84,13 @@ func ReadCommand(r *bufio.Reader) ([][]byte, error) {
 		args = append(args, buf[:size])
 	}
 	return args, nil
+}
+
+// ReadCommand reads one command, an array of bulk strings, from r.
+// It returns io.EOF if the client closed the connection between commands,
+// and io.ErrUnexpectedEOF if it closed partway through a command.
+func ReadCommand(r *bufio.Reader) ([][]byte, error) {
+	return ReadCommandLimit(r, maxArgs, maxBulk)
 }
 
 var replacer = strings.NewReplacer("\r", " ", "\n", " ")
