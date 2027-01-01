@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -78,7 +77,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	ln, err := net.Listen("tcp", *addr)
+	ln, err := server.Listen(*addr)
 	if err != nil {
 		logger.Error("listen failed", "err", err)
 		os.Exit(1)

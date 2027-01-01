@@ -37,7 +37,7 @@ hueystore -dir /var/lib/hueystore
 
 | Flag | Default | |
 |---|---|---|
-| `-addr` | `127.0.0.1:6377` | listen address |
+| `-addr` | `127.0.0.1:6377` | listen address, or `unix:/path` for a [unix socket](#unix-socket) |
 | `-dir` | `data` | data directory, created if missing, empty for in-memory |
 | `-fsync` | `everysec` | how often the log is synced: `always`, `everysec` or `never` |
 | `-leasetimeout` | `5m` | how long a worker may hold a task before it is dead-lettered |
@@ -55,6 +55,21 @@ hueystore -memory
 ```
 
 To run in-memory, specify `-memory` (or `-dir ""`).
+
+### Unix socket
+
+```
+hueystore -addr unix:/run/hueystore/hueystore.sock
+```
+
+Only the socket's owner and group can connect. Point huey at it with a url:
+
+```python
+huey = HueyStoreHuey('myapp', url='unix:///run/hueystore/hueystore.sock')
+
+# With a password.
+huey = HueyStoreHuey('myapp', url='unix://:secret@/run/hueystore/hueystore.sock')
+```
 
 ### Password
 

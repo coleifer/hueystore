@@ -222,7 +222,7 @@ func (s *Server) replay(path string) error {
 
 // ListenAndServe starts a new listener for clients.
 func (s *Server) ListenAndServe(addr string) error {
-	ln, err := net.Listen("tcp", addr)
+	ln, err := Listen(addr)
 	if err != nil {
 		return err
 	}
