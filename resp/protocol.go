@@ -89,9 +89,14 @@ func WriteSimple(w *bufio.Writer, s string) {
 	fmt.Fprintf(w, "+%s\r\n", replacer.Replace(s))
 }
 
+// WriteErrorPrefix writes an error message with the given prefix.
+func WriteErrorPrefix(w *bufio.Writer, prefix string, msg string) {
+	fmt.Fprintf(w, "-%s %s\r\n", prefix, replacer.Replace(msg))
+}
+
 // WriteError writes an error message, with no embedded newlines.
 func WriteError(w *bufio.Writer, msg string) {
-	fmt.Fprintf(w, "-ERR %s\r\n", replacer.Replace(msg))
+	WriteErrorPrefix(w, "ERR", msg)
 }
 
 // WriteInt writes an int64 value.

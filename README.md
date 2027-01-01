@@ -43,6 +43,7 @@ hueystore -dir /var/lib/hueystore
 | `-leasetimeout` | `5m` | how long a worker may hold a task before it is dead-lettered |
 | `-compactmin` | `16` | log size, in MB, before automatic compaction |
 | `-maxevents` | `10000` | stats events held for each huey instance, 0 for none |
+| `-password` | | password clients must send, see [below](#password) |
 | `-memory` | `false` | run in-memory with no append log |
 | `-debug` | `false` | log debug messages |
 | `-version` | | print the version and exit |
@@ -55,11 +56,24 @@ hueystore -memory
 
 To run in-memory, specify `-memory` (or `-dir ""`).
 
+### Password
+
+```
+HUEYSTORE_PASSWORD=secret hueystore
+```
+
+Clients must then send the password before any other command. It can also be
+given with `-password`, but flags are visible to other users in `ps`.
+
+Set a password whenever the port can be reached from other machines. Huey uses
+pickle by default, so anyone who can enqueue a task can run code on the workers.
+The connection is not encrypted.
+
 ### Docker
 
 ```
 docker run -d --name hueystore -p 6377:6377 -v hueystore-data:/data \
-    ghcr.io/coleifer/hueystore
+    -e HUEYSTORE_PASSWORD=secret ghcr.io/coleifer/hueystore
 ```
 
 The container listens on `0.0.0.0:6377` and writes the log to `/data`.
@@ -118,8 +132,8 @@ huey = HueyStoreHuey('myapp', host='127.0.0.1', port=6377)
 | `acks` | `False` | acknowledge tasks after they run, see below (requires `blocking`) |
 | `lease_timeout` | `None` | seconds a worker may hold a task, `None` for the server's `-leasetimeout` |
 
-Connection options (`host`, `port`, `url`, `connection_pool`) are passed to
-redis-py.
+Connection options (`host`, `port`, `password`, `url`, `connection_pool`) are
+passed to redis-py.
 
 ### Acknowledgments and the dead-letter queue
 
@@ -259,6 +273,7 @@ replaces the oldest.
 | Server | |
 |---|---|
 | `PING` | `PONG` |
+| `AUTH [username] password` | log in, the username is ignored |
 | `FLUSHALL name` | remove everything for `name` |
 | `COMPACT` | compact the log now |
 

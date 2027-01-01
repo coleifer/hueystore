@@ -8,9 +8,10 @@ import (
 )
 
 type session struct {
-	conn net.Conn
-	r    *bufio.Reader
-	w    *bufio.Writer
+	conn   net.Conn
+	r      *bufio.Reader
+	w      *bufio.Writer
+	authed bool
 }
 
 func (c *session) watch() (context.Context, func()) {

@@ -24,6 +24,7 @@ func main() {
 	leaseTimeout := flag.Duration("leasetimeout", 5*time.Minute, "how long a worker may hold a task before it is dead-lettered (e.g. 5m)")
 	compactMinSize := flag.Int64("compactmin", 16, "minimum aof size before compaction, in MB")
 	maxEvents := flag.Int("maxevents", 10000, "maximum number of events to retain in-memory")
+	password := flag.String("password", "", "server password")
 	logDebug := flag.Bool("debug", false, "log debug messages")
 	memory := flag.Bool("memory", false, "run in-memory without aof log (same as dir=\"\")")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -56,6 +57,9 @@ func main() {
 	if *memory {
 		*dir = ""
 	}
+	if *password == "" {
+		*password = os.Getenv("HUEYSTORE_PASSWORD")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -67,6 +71,7 @@ func main() {
 		LeaseTimeout:   *leaseTimeout,
 		CompactMinSize: *compactMinSize * (1 << 20),
 		MaxEvents:      *maxEvents,
+		Password:       *password,
 	})
 	if err != nil {
 		logger.Error("server configuration failed", "err", err)

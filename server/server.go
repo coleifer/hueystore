@@ -5,6 +5,7 @@ package server
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +38,7 @@ type Config struct {
 	LeaseTimeout   time.Duration   // lease timeout, >= longest task, 0=5mins.
 	CompactMinSize int64           // minimum aof size before compaction.
 	MaxEvents      int             // maximum events to retain.
+	Password       string          // password to access server.
 }
 
 // Server for hueystore protocol, based on RESP2.
@@ -50,6 +52,7 @@ type Server struct {
 	baseSize       int64
 	compactMinSize int64
 	maxEvents      int
+	password       string
 
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
@@ -153,6 +156,7 @@ func New(cfg Config) (*Server, error) {
 		leaseTimeout:   leaseTimeout,
 		compactMinSize: compactMinSize,
 		maxEvents:      cfg.MaxEvents,
+		password:       cfg.Password,
 		instances:      make(map[string]*instance),
 		sweepDone:      make(chan struct{}),
 	}
@@ -298,7 +302,13 @@ func (s *Server) serveConn(conn net.Conn) {
 	logger.Debug("connected")
 	defer logger.Debug("disconnected")
 
-	c := &session{conn: conn, r: bufio.NewReader(conn), w: bufio.NewWriter(conn)}
+	c := &session{
+		conn:   conn,
+		r:      bufio.NewReader(conn),
+		w:      bufio.NewWriter(conn),
+		authed: s.password == "",
+	}
+
 	for {
 		args, err := resp.ReadCommand(c.r)
 		if errors.Is(err, resp.ErrProtocol) {
@@ -338,11 +348,38 @@ func parse(args [][]byte) (command, error) {
 	return cmd, nil
 }
 
+func (s *Server) authenticate(c *session, args [][]byte) {
+	if len(args) < 2 || len(args) > 3 {
+		resp.WriteError(c.w, "AUTH accepts a password, or a username and password")
+		return
+	}
+	if s.password == "" {
+		resp.WriteError(c.w, "Client sent AUTH, but no password is set")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(s.password), args[len(args)-1]) == 1 {
+		c.authed = true
+		resp.WriteSimple(c.w, "OK")
+		return
+	}
+	resp.WriteErrorPrefix(c.w, "WRONGPASS", "invalid password")
+}
+
 func (s *Server) dispatch(c *session, args [][]byte) {
 	if len(args) == 0 {
 		resp.WriteError(c.w, "empty command")
 		return
 	}
+
+	if strings.EqualFold(string(args[0]), "auth") {
+		s.authenticate(c, args)
+		return
+	}
+	if !c.authed {
+		resp.WriteErrorPrefix(c.w, "NOAUTH", "Authentication required.")
+		return
+	}
+
 	cmd, err := parse(args)
 	if err != nil {
 		resp.WriteError(c.w, err.Error())
