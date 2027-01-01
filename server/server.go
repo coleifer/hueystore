@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coleifer/hueystore/aof"
@@ -54,6 +55,10 @@ type Server struct {
 	maxEvents      int
 	password       string
 
+	started  time.Time
+	clients  atomic.Int64
+	commands atomic.Int64
+
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
 	ln        net.Listener
@@ -85,6 +90,7 @@ type command struct {
 
 var commands = map[string]command{
 	"PING":       {fn: (*Server).cmdPing, min: 1},
+	"INFO":       {fn: (*Server).cmdInfo, min: 1},
 	"ENQ":        {fn: (*Server).cmdEnq, min: 4, writes: true},
 	"DEQ":        {fn: (*Server).cmdDeq, min: 2, writes: true},
 	"BDEQ":       {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true}, // writes through the DEQ command.
@@ -159,6 +165,7 @@ func New(cfg Config) (*Server, error) {
 		password:       cfg.Password,
 		instances:      make(map[string]*instance),
 		sweepDone:      make(chan struct{}),
+		started:        time.Now(),
 	}
 	if cfg.Dir != "" {
 		if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
@@ -298,6 +305,9 @@ func (s *Server) sweepExpired() {
 func (s *Server) serveConn(conn net.Conn) {
 	defer conn.Close()
 
+	s.clients.Add(1)
+	defer s.clients.Add(-1)
+
 	logger := s.logger.With("remote", conn.RemoteAddr().String())
 	logger.Debug("connected")
 	defer logger.Debug("disconnected")
@@ -366,6 +376,8 @@ func (s *Server) authenticate(c *session, args [][]byte) {
 }
 
 func (s *Server) dispatch(c *session, args [][]byte) {
+	s.commands.Add(1)
+
 	if len(args) == 0 {
 		resp.WriteError(c.w, "empty command")
 		return
