@@ -280,3 +280,25 @@ func TestLeaseItems(t *testing.T) {
 		{[]string{"LEASEITEMS", "q2"}, "*0\r\n"},
 	})
 }
+
+func TestDeqEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	c := connect(t, s)
+
+	// A worker that polls does this all day.
+	c.do(t, "$-1\r\n", "DEQ", "q1")
+	if size := logSize(t, dir); size != 0 {
+		t.Fatalf("log is %d bytes after DEQ on an empty queue, want 0", size)
+	}
+
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v1")
+	c.do(t, "+OK\r\n", "ENQ", "q1", "0", "v2")
+	c.do(t, "$2\r\nv1\r\n", "DEQ", "q1")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	runScriptOn(t, newServerAt(t, dir), []step{
+		{[]string{"QITEMS", "q1"}, "*1\r\n$2\r\nv2\r\n"},
+	})
+}

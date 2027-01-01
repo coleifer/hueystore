@@ -47,10 +47,22 @@ func (s *Server) cmdPeek(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	resp.WriteBulk(w, v)
 }
 
+func (s *Server) popKey(inst *instance, args [][]byte) ([]byte, bool, error) {
+	key := string(args[2])
+	if !inst.kv.Has(key) {
+		return nil, false, nil
+	}
+	if err := s.persist(args); err != nil {
+		return nil, false, err
+	}
+	v, ok := inst.kv.Pop(key)
+	return v, ok, nil
+}
+
 func (s *Server) cmdPop(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	v, _ := inst.kv.Pop(string(args[2]))
-	resp.WriteBulk(w, v)
+	v, _, err := s.popKey(inst, args)
+	replyPopped(w, v, err)
 }
 
 func (s *Server) cmdWait(ctx context.Context, w *bufio.Writer, args [][]byte) {
@@ -93,7 +105,12 @@ func (s *Server) cmdWait(ctx context.Context, w *bufio.Writer, args [][]byte) {
 
 func (s *Server) cmdDel(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	resp.WriteBool(w, inst.kv.Delete(string(args[2])))
+	_, ok, err := s.popKey(inst, args)
+	if err != nil {
+		resp.WriteError(w, writesDisabled)
+		return
+	}
+	resp.WriteBool(w, ok)
 }
 
 func (s *Server) cmdHas(ctx context.Context, w *bufio.Writer, args [][]byte) {

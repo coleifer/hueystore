@@ -42,8 +42,8 @@ func replyPopped(w *bufio.Writer, v []byte, err error) {
 
 func (s *Server) cmdDeq(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
-	v, _ := inst.queue.Pop()
-	resp.WriteBulk(w, v)
+	v, _, err := s.dequeue(inst, args)
+	replyPopped(w, v, err)
 }
 
 func (s *Server) cmdBdeq(ctx context.Context, w *bufio.Writer, args [][]byte) {

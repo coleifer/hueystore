@@ -120,3 +120,48 @@ func TestWaitDeadClient(t *testing.T) {
 	}
 	b.do(t, "+OK\r\n", "PUT", "q1", "k", "v")
 }
+
+func TestRemoveMissingKey(t *testing.T) {
+	dir := t.TempDir()
+	s := newServerAt(t, dir)
+	c := connect(t, s)
+	c.do(t, "+OK\r\n", "PUT", "q1", "dead", "x", "10")
+	c.do(t, "+OK\r\n", "PUT", "q1", "k1", "v1")
+	c.do(t, "+OK\r\n", "PUT", "q1", "k2", "v2")
+	time.Sleep(30 * time.Millisecond)
+
+	// Removing a key that is missing or expired leaves the log alone.
+	before := logSize(t, dir)
+	c.do(t, "$-1\r\n", "POP", "q1", "nope")
+	c.do(t, ":0\r\n", "DEL", "q1", "nope")
+	c.do(t, "$-1\r\n", "POP", "q1", "dead")
+	c.do(t, ":0\r\n", "DEL", "q1", "dead")
+	if after := logSize(t, dir); after != before {
+		t.Fatalf("log grew from %d to %d bytes with nothing removed", before, after)
+	}
+
+	// Removing one that exists is logged, and the record replays.
+	c.do(t, "$2\r\nv1\r\n", "POP", "q1", "k1")
+	c.do(t, ":1\r\n", "DEL", "q1", "k2")
+	c.do(t, ":0\r\n", "RLEN", "q1")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	runScriptOn(t, newServerAt(t, dir), []step{
+		{[]string{"RLEN", "q1"}, ":0\r\n"},
+	})
+}
+
+func TestRemoveKeyWritesDisabled(t *testing.T) {
+	s := newServerAt(t, t.TempDir())
+	c := connect(t, s)
+	c.do(t, "+OK\r\n", "PUT", "q1", "k", "v")
+	s.mu.Lock()
+	s.log.Close()
+	s.mu.Unlock()
+
+	// A removal that cannot be logged must not happen.
+	c.do(t, "-ERR "+writesDisabled+"\r\n", "POP", "q1", "k")
+	c.do(t, "-ERR "+writesDisabled+"\r\n", "DEL", "q1", "k")
+	c.do(t, "$1\r\nv\r\n", "PEEK", "q1", "k")
+}
