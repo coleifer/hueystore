@@ -254,3 +254,29 @@ func TestTouchCommand(t *testing.T) {
 		{[]string{"ACK", "q1", "1"}, ":1\r\n"},
 	})
 }
+
+func TestLeaseItems(t *testing.T) {
+	runScript(t, []step{
+		{[]string{"LEASEITEMS", "q1"}, "*0\r\n"},
+		{[]string{"LEASEADD", "q1", "7", "a", "0", "9000000000002"}, ":7\r\n"},
+		{[]string{"LEASEADD", "q1", "3", "b", "0", "9000000000009"}, ":3\r\n"},
+		{[]string{"LEASEADD", "q1", "5", "c", "0", "9000000000001"}, ":5\r\n"},
+
+		// The id, the data and the deadline of each, oldest lease first.
+		{[]string{"LEASEITEMS", "q1"}, "*9\r\n" +
+			":3\r\n$1\r\nb\r\n:9000000000009\r\n" +
+			":5\r\n$1\r\nc\r\n:9000000000001\r\n" +
+			":7\r\n$1\r\na\r\n:9000000000002\r\n"},
+		{[]string{"LEASEITEMS", "q1", "1"}, "*3\r\n:3\r\n$1\r\nb\r\n:9000000000009\r\n"},
+
+		// Extending a lease changes its deadline, and it is still listed once.
+		{[]string{"TOUCHAT", "q1", "3", "9000000000020"}, ":1\r\n"},
+		{[]string{"ACK", "q1", "5"}, ":1\r\n"},
+		{[]string{"LEASEITEMS", "q1", "10"}, "*6\r\n" +
+			":3\r\n$1\r\nb\r\n:9000000000020\r\n" +
+			":7\r\n$1\r\na\r\n:9000000000002\r\n"},
+
+		{[]string{"LEASEITEMS", "q1", "-1"}, "-ERR invalid \"-1\" (must be >= 0)\r\n"},
+		{[]string{"LEASEITEMS", "q2"}, "*0\r\n"},
+	})
+}

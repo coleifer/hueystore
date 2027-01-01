@@ -107,6 +107,7 @@ var commands = map[string]command{
 	"DLQFLUSH":   {fn: (*Server).cmdDlqflush, min: 2, writes: true},
 	"DLQADD":     {fn: (*Server).cmdDlqadd, min: 5, writes: true},
 	"LEASEADD":   {fn: (*Server).cmdLeaseadd, min: 6, writes: true},
+	"LEASEITEMS": {fn: (*Server).cmdLeaseitems, min: 2, max: 3},
 	"SETLEASEID": {fn: (*Server).cmdSetleaseid, min: 3, writes: true},
 	"TOUCH":      {fn: (*Server).cmdTouch, min: 4},
 	"TOUCHAT":    {fn: (*Server).cmdTouchat, min: 4, writes: true},

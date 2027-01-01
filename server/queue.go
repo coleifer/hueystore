@@ -275,6 +275,24 @@ func (s *Server) cmdLeaseadd(ctx context.Context, w *bufio.Writer, args [][]byte
 	resp.WriteInt(w, int64(id))
 }
 
+func (s *Server) cmdLeaseitems(ctx context.Context, w *bufio.Writer, args [][]byte) {
+	inst := s.lookup(args[1])
+	n, ok := readLimit(w, args, 2)
+	if !ok {
+		return
+	}
+	leases := inst.leases.All()
+	if n > 0 && n < len(leases) {
+		leases = leases[:n]
+	}
+	resp.WriteArray(w, len(leases)*3)
+	for _, lease := range leases {
+		resp.WriteInt(w, int64(lease.ID))
+		resp.WriteBulk(w, lease.Value)
+		resp.WriteInt(w, lease.Deadline)
+	}
+}
+
 func (s *Server) cmdSetleaseid(ctx context.Context, w *bufio.Writer, args [][]byte) {
 	inst := s.lookup(args[1])
 	id, ok := readInt(w, args[2], 0)

@@ -237,6 +237,7 @@ uses microseconds since the epoch).
 | `BLEASE name [timeout] [lease]` | dequeue into a lease, reply `[id, data]` |
 | `ACK name id` | acknowledge a lease, or discard a dead letter |
 | `TOUCH name id lease` | extend a lease to `lease` from now (0 for the default) |
+| `LEASEITEMS name [limit]` | leased tasks, oldest first, reply `[id, data, deadline, ...]`, deadlines in ms since the epoch |
 | `DLQLEN name` | dead-letter queue length |
 | `DLQITEMS name [limit] [ids]` | peek at dead letters, reply `[id, data, ...]` if `ids` is not 0 |
 | `DLQREQUEUE name [count] [id]` | move dead letters back to the queue, or only `id` if given |
@@ -290,7 +291,19 @@ replaces the oldest.
 | `PING` | `PONG` |
 | `AUTH [username] password` | log in, the username is ignored |
 | `FLUSHALL name` | remove everything for `name` |
+| `INFO` | server and per-instance counts, one `key:value` per line |
 | `COMPACT` | compact the log now |
+
+redis-py parses the reply to `INFO` into a dict:
+
+```python
+info = huey.storage.cmd('INFO')
+info['clients']                    # Connected clients.
+info['instance_myapp']['queue']    # Tasks waiting to run.
+info['instance_myapp']['waiting']  # Workers waiting for a task.
+```
+
+Special characters in an instance name are percent-encoded.
 
 `LEASE`, `PUTAT`, `TOUCHAT`, `DLQ`, `DLQADD`, `LEASEADD` and `SETLEASEID`
 are written to the log and replayed at startup. Clients do not need them.
