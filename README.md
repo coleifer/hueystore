@@ -204,6 +204,9 @@ log, and automatically compacts it while running.
 
 Process crashes, including `kill -9`, lose nothing regardless of setting.
 
+If the log cannot be written or synced, the server refuses further writes until
+it is restarted. Reads still work, and `INFO` reports `writes_disabled:1`.
+
 The log is compacted automatically once it reaches `-compactmin` and has
 doubled in size since the last compaction. To compact manually:
 

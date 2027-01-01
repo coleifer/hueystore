@@ -331,7 +331,15 @@ func (s *Server) serveConn(conn net.Conn) {
 		if err != nil {
 			return // e.g., io.EOF, io.ErrUnexpectedEOF, network error.
 		}
+		failed := s.log != nil && s.log.Err() != nil
 		s.dispatch(c, args)
+		if s.log != nil && !failed {
+			// Wait for fsync before responding if fsync always.
+			if err := s.log.Wait(); err != nil {
+				logger.Error("sync failed", "err", err)
+				return
+			}
+		}
 		if err := c.w.Flush(); err != nil {
 			return
 		}

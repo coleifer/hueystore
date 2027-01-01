@@ -36,6 +36,11 @@ type Log struct {
 	policy    FsyncPolicy
 	closeOnce sync.Once
 	closeErr  error
+	fsync     func(*os.File) error
+	cond      *sync.Cond
+	appended  uint64
+	synced    uint64
+	closed    bool
 
 	mu  sync.Mutex
 	f   *os.File
@@ -44,29 +49,90 @@ type Log struct {
 }
 
 func Open(path string, policy FsyncPolicy) (*Log, error) {
+	return open(path, policy, (*os.File).Sync)
+}
+
+func open(path string, policy FsyncPolicy, fsync func(*os.File) error) (*Log, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	l := &Log{path: path, f: f, w: bufio.NewWriter(f), policy: policy, done: make(chan struct{})}
-	if policy != FsyncEverySecond {
-		return l, nil
+
+	l := &Log{
+		path:   path,
+		done:   make(chan struct{}),
+		policy: policy,
+		fsync:  fsync,
+		f:      f,
+		w:      bufio.NewWriter(f),
 	}
-	l.wg.Go(func() {
-		t := time.NewTicker(time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-t.C:
-				l.mu.Lock()
-				l.f.Sync()
-				l.mu.Unlock()
-			case <-l.done:
-				return
-			}
-		}
-	})
+	l.cond = sync.NewCond(&l.mu)
+
+	if policy == FsyncEverySecond {
+		l.wg.Go(l.syncTimer)
+	}
+
+	if policy == FsyncAlways {
+		l.wg.Go(l.syncLoop)
+	}
+
 	return l, nil
+}
+
+func (l *Log) syncTimer() {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+			l.mu.Lock()
+			if err := l.fsync(l.f); err != nil && l.err == nil {
+				l.err = err
+			}
+			l.mu.Unlock()
+		case <-l.done:
+			return
+		}
+	}
+}
+
+func (l *Log) syncLoop() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for {
+		for !l.closed && (l.synced == l.appended || l.err != nil) {
+			l.cond.Wait()
+		}
+		if l.closed {
+			return
+		}
+		f, target := l.f, l.appended
+		l.mu.Unlock()
+		err := l.fsync(f)
+		l.mu.Lock()
+		if f != l.f { // Rewrite swapped file.
+			continue
+		}
+		if err != nil {
+			l.err = err
+		} else {
+			l.synced = target
+		}
+		l.cond.Broadcast()
+	}
+}
+
+func (l *Log) Wait() error {
+	if l.policy != FsyncAlways {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	target := l.appended
+	for l.synced < target && l.err == nil {
+		l.cond.Wait()
+	}
+	return l.err
 }
 
 func (l *Log) Append(args [][]byte) error {
@@ -80,7 +146,8 @@ func (l *Log) Append(args [][]byte) error {
 		return err
 	}
 	if l.policy == FsyncAlways {
-		return l.f.Sync()
+		l.appended++
+		l.cond.Broadcast()
 	}
 	return nil
 }
@@ -88,6 +155,12 @@ func (l *Log) Append(args [][]byte) error {
 func (l *Log) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.done)
+
+		l.mu.Lock()
+		l.closed = true
+		l.cond.Broadcast()
+		l.mu.Unlock()
+
 		l.wg.Wait()
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -95,6 +168,12 @@ func (l *Log) Close() error {
 		if err == nil {
 			err = l.f.Sync()
 		}
+		if l.err == nil {
+			l.err = err
+		}
+		l.synced = l.appended
+		l.cond.Broadcast()
+
 		l.closeErr = errors.Join(err, l.f.Close())
 	})
 	return l.closeErr
@@ -109,6 +188,13 @@ func (l *Log) Size() (int64, error) {
 		return 0, err
 	}
 	return fi.Size(), nil
+}
+
+// Err returns the logs's error, if any.
+func (l *Log) Err() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.err
 }
 
 // writeFile writes cmds to path, syncs it, and returns the open file.
@@ -164,6 +250,8 @@ func (l *Log) Rewrite(cmds [][][]byte) error {
 	l.f = f
 	l.w.Reset(f)
 	l.err = syncDir(filepath.Dir(l.path))
+	l.synced = l.appended
+	l.cond.Broadcast()
 	return l.err
 }
 
