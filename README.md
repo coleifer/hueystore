@@ -295,6 +295,7 @@ replaces the oldest.
 | `AUTH [username] password` | log in, the username is ignored |
 | `FLUSHALL name` | remove everything for `name` |
 | `INFO` | server and per-instance counts, one `key:value` per line |
+| `MONITOR` | show every command that changes something, as it happens |
 | `COMPACT` | compact the log now |
 
 redis-py parses the reply to `INFO` into a dict:

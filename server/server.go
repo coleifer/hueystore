@@ -62,6 +62,7 @@ type Server struct {
 	mu        sync.Mutex // guards everything below
 	instances map[string]*instance
 	ln        net.Listener
+	monitors  map[chan [][]byte]struct{}
 	log       *aof.Log
 	logErr    error
 }
@@ -91,6 +92,7 @@ type command struct {
 var commands = map[string]command{
 	"PING":       {fn: (*Server).cmdPing, min: 1},
 	"INFO":       {fn: (*Server).cmdInfo, min: 1},
+	"MONITOR":    {fn: (*Server).cmdMonitor, min: 1, blocking: true},
 	"ENQ":        {fn: (*Server).cmdEnq, min: 4, writes: true},
 	"DEQ":        {fn: (*Server).cmdDeq, min: 2, writes: true},
 	"BDEQ":       {fn: (*Server).cmdBdeq, min: 2, max: 3, blocking: true}, // writes through the DEQ command.
@@ -165,6 +167,7 @@ func New(cfg Config) (*Server, error) {
 		maxEvents:      cfg.MaxEvents,
 		password:       cfg.Password,
 		instances:      make(map[string]*instance),
+		monitors:       make(map[chan [][]byte]struct{}),
 		sweepDone:      make(chan struct{}),
 		started:        time.Now(),
 	}
@@ -438,6 +441,12 @@ func (s *Server) lookup(name []byte) *instance {
 }
 
 func (s *Server) persist(args [][]byte) error {
+	defer func() {
+		if s.logErr == nil {
+			s.publish(args) // Write to any subscribed monitors.
+		}
+	}()
+
 	if s.log == nil {
 		return nil
 	}
